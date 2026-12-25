@@ -66,8 +66,12 @@ class Settings(BaseSettings):
     # In-process LRU over /v1 GET responses (entries, not bytes; responses
     # are small aggregates). 0 disables.
     cache_size: int = 256
+    # How many uncached /v1 requests are computed at a time; the rest wait
+    # their turn. More would be no faster on one processor, and ten heavy
+    # ones together exceed 512 MB (measured, ADR-0036).
+    requests_at_once: int = 1
     # Per-IP token bucket on /v1, enforced only in prod (Cloud Run sets
-    # X-Forwarded-For; per-instance limiting is acceptable at max 2
+    # X-Forwarded-For, Railway X-Real-IP; per-instance limiting is acceptable at max 2
     # instances, ADR-0008). 0 disables.
     rate_limit_per_minute: int = 60
     # Sentry is initialised only when a DSN is provided (docs/SETUP.md).

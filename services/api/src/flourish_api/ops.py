@@ -6,7 +6,9 @@ function of (build, data_version, canonical query). That gives two cheap
 wins (ADR-0008): the **ETag is computed from the request alone** — a matching
 ``If-None-Match`` returns 304 before any work happens — and a small
 **in-process LRU** keyed the same way serves repeat queries without
-touching DuckDB. Rate limiting is a per-IP token bucket, per instance
+touching DuckDB. Requests that do need work take turns (ADR-0036): the
+host is one processor and 512 MB, where ten at once finish no sooner and
+together need more memory than there is. Rate limiting is a per-IP token bucket, per instance
 (acceptable at Cloud Run max-2 instances, and documented as such).
 Responses of 1 kB or more are gzipped for clients that accept it
 (ADR-0033); the ETag names the uncompressed body, so it is sent weak.
@@ -14,6 +16,7 @@ Responses of 1 kB or more are gzipped for clients that accept it
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -108,12 +111,16 @@ def vary_for(body: bytes) -> dict[str, str]:
 
 
 class CacheMiddleware(BaseHTTPMiddleware):
-    """ETag + Cache-Control + LRU for GET /v1/*."""
+    """ETag + Cache-Control + LRU for GET /v1/*, and the line in front of
+    the work: ``at_once`` requests are computed at a time."""
 
-    def __init__(self, app: ASGIApp, cache: ResponseCache, build: str = "dev") -> None:
+    def __init__(
+        self, app: ASGIApp, cache: ResponseCache, build: str = "dev", at_once: int = 1
+    ) -> None:
         super().__init__(app)
         self.cache = cache
         self.build = build
+        self.turn = asyncio.Semaphore(at_once)
 
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
@@ -132,16 +139,28 @@ class CacheMiddleware(BaseHTTPMiddleware):
             )
 
         cached = self.cache.get(key)
-        if cached is not None:
-            headers = {
-                **cached.headers,
-                **vary_for(cached.body),
-                "ETag": etag,
-                "Cache-Control": CACHE_CONTROL,
-                "X-Cache": "hit",
-            }
-            return Response(content=cached.body, media_type=cached.media_type, headers=headers)
+        if cached is None:
+            async with self.turn:
+                # Someone ahead in the line may have asked the same thing.
+                cached = self.cache.get(key)
+                if cached is None:
+                    return await self.compute(request, call_next, key, etag)
+        headers = {
+            **cached.headers,
+            **vary_for(cached.body),
+            "ETag": etag,
+            "Cache-Control": CACHE_CONTROL,
+            "X-Cache": "hit",
+        }
+        return Response(content=cached.body, media_type=cached.media_type, headers=headers)
 
+    async def compute(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+        key: str,
+        etag: str,
+    ) -> Response:
         response = await call_next(request)
         if response.status_code != 200:
             return response
@@ -198,6 +217,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     @staticmethod
     def client_key(request: Request) -> str:
+        # Railway names the visitor in X-Real-IP (ADR-0036), Cloud Run in
+        # X-Forwarded-For; without either every visitor is the proxy.
+        real = request.headers.get("x-real-ip")
+        if real:
+            return real.strip()
         forwarded = request.headers.get("x-forwarded-for")
         if forwarded:
             return forwarded.split(",")[0].strip()
@@ -285,7 +309,12 @@ def install_middleware(app: FastAPI, settings: Settings) -> None:
     # The deployed commit (FA_GIT_SHA) keys every ETag; without one (local
     # dev), each process start does, so a restart never replays old shapes.
     build = settings.git_sha or f"dev-{int(time.time())}"
-    app.add_middleware(CacheMiddleware, cache=ResponseCache(settings.cache_size), build=build)
+    app.add_middleware(
+        CacheMiddleware,
+        cache=ResponseCache(settings.cache_size),
+        build=build,
+        at_once=settings.requests_at_once,
+    )
     if settings.env == "prod" and settings.rate_limit_per_minute > 0:
         app.add_middleware(RateLimitMiddleware, per_minute=settings.rate_limit_per_minute)
     app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_SIZE)

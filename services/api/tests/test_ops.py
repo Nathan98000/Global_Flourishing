@@ -1,8 +1,12 @@
 """ETag/LRU caching, rate limiting, access logs, Sentry gating."""
 
+import asyncio
 import logging
+import threading
+import time
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from flourish_api.config import Settings
@@ -122,6 +126,53 @@ class TestCompression:
         assert again.headers["content-encoding"] == "gzip"
 
 
+class TestTakingTurns:
+    """One processor and 512 MB (ADR-0036): work is done a request at a
+    time, and the same question asked by several at once is done once."""
+
+    @pytest.mark.parametrize("at_once", [1, 3])
+    def test_no_more_than_the_setting_are_computed_together(
+        self, synthetic_data_dir: Path, at_once: int
+    ) -> None:
+        app = create_app(
+            Settings(data_path=synthetic_data_dir / "flourish.duckdb", requests_at_once=at_once)
+        )
+        lock = threading.Lock()
+        running, most, calls = 0, 0, 0
+
+        @app.get("/v1/slow")
+        def slow(q: int) -> int:  # pyright: ignore[reportUnusedFunction] — registered via decorator
+            nonlocal running, most, calls
+            with lock:
+                running, calls = running + 1, calls + 1
+                most = max(most, running)
+            time.sleep(0.02)
+            with lock:
+                running -= 1
+            return q
+
+        async def ask() -> list[httpx.Response]:
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                # Six different questions, each asked twice.
+                return list(
+                    await asyncio.gather(
+                        *(client.get("/v1/slow", params={"q": n % 6}) for n in range(12))
+                    )
+                )
+
+        answers = asyncio.run(ask())
+        assert [answer.json() for answer in answers] == [n % 6 for n in range(12)]
+        assert most == at_once
+        if at_once == 1:
+            assert calls == 6
+
+    def test_a_failure_leaves_the_line_moving(self, client: TestClient) -> None:
+        for _ in range(3):
+            assert client.get("/v1/aggregate", params={"outcome": "NOPE"}).status_code == 422
+        assert client.get("/v1/aggregate", params=PARAMS).status_code == 200
+
+
 class TestRateLimit:
     @pytest.fixture()
     def prod_client(self, synthetic_data_dir: Path) -> TestClient:
@@ -145,6 +196,18 @@ class TestRateLimit:
         blocked = prod_client.get("/v1/meta", headers={"X-Forwarded-For": "10.0.0.1"})
         other = prod_client.get("/v1/meta", headers={"X-Forwarded-For": "10.0.0.2"})
         assert blocked.status_code == 429
+        assert other.status_code == 200
+
+    def test_keyed_by_the_address_railway_names(self, prod_client: TestClient) -> None:
+        # A visitor cannot dodge the limit by sending a forwarded address.
+        answers = [
+            prod_client.get(
+                "/v1/meta", headers={"X-Real-IP": "10.0.0.3", "X-Forwarded-For": f"10.1.0.{turn}"}
+            ).status_code
+            for turn in range(4)
+        ]
+        other = prod_client.get("/v1/meta", headers={"X-Real-IP": "10.0.0.4"})
+        assert answers == [200, 200, 200, 429]
         assert other.status_code == 200
 
     def test_health_is_never_limited(self, prod_client: TestClient) -> None:
