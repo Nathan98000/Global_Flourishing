@@ -17,10 +17,10 @@ export interface NavItem {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', label: 'Atlas' },
-  { to: '/change', label: 'Change', live: true },
+  { to: '/change', label: 'Change' },
   { to: '/what-matters', label: 'What Matters' },
   { to: '/correlates', label: 'Correlates', live: true },
-  { to: '/states', label: 'US States', live: true },
+  { to: '/states', label: 'US States' },
   { to: '/segments', label: 'Segments' },
   { to: '/methods', label: 'Methods', covers: ['/codebook'] },
 ]

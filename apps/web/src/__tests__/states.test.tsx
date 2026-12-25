@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { resetNegativePathCache } from '../api/estimates'
+import { resetNegativePathCache } from '../api/staticFirst'
 import type { ApiHealth } from '../api/types'
 import { holdPointerTips } from '../charts/pointerHold'
 import { RankedBar } from '../charts/RankedBar'
@@ -108,13 +108,13 @@ const tier: Routes = {
     { outcome: 'sfi', waves: ['Y2'] },
   ),
   '/health': okHealth,
-  '/v1/states?outcome=sfi&wave=Y1': statesResponse,
-  '/v1/states?outcome=sfi&wave=Y2': {
+  '/data/v1/sfi/Y1/us_state/mean_by-state.json': statesResponse,
+  '/data/v1/sfi/Y2/us_state/mean_by-state.json': {
     ...statesResponse,
     meta: { ...statesResponse.meta, waves: ['Y2'] },
   },
   // The whole US on the state weight: the reference the states are read against.
-  'scope=us_state': testResponse(
+  '/us_state/mean_overall.json': testResponse(
     [
       testRow({
         group: {},
@@ -376,12 +376,10 @@ describe('US States view', () => {
         /Smaller states rest on fewer people — the chart shows each state’s 95% CI/,
       ),
     ).toBeInTheDocument()
-    expect(calls.some((url) => url.includes('/v1/states?outcome=sfi&wave=Y1&stat=mean'))).toBe(true)
-    expect(
-      calls.some((url) =>
-        url.includes('/v1/aggregate?outcome=sfi&wave=Y1&stat=mean&scope=us_state'),
-      ),
-    ).toBe(true)
+    // Both from their files; the live service is asked for neither (ADR-0035).
+    expect(calls).toContain('/data/v1/sfi/Y1/us_state/mean_by-state.json')
+    expect(calls).toContain('/data/v1/sfi/Y1/us_state/mean_overall.json')
+    expect(calls.some((url) => /\/v1\/(states|aggregate)\?/.test(url))).toBe(false)
     // The topology arrives inside the lazy chunk, never before; nothing
     // is pooled, so the legend has no pooled entry (ADR-0028).
     expect(await screen.findByText('no estimate')).toBeInTheDocument()
@@ -400,6 +398,35 @@ describe('US States view', () => {
     // label's one-row header (ADR-0029).
     expect(screen.queryAllByRole('cell')).toHaveLength(0)
     expect(screen.queryByText('VT')).toBeNull()
+  })
+
+  test('with the live service off the page answers from its files, Median too (ADR-0035)', async () => {
+    const calls = mockFetch({
+      ...tier,
+      '/health': new TypeError('fetch failed'),
+      '/data/v1/sfi/Y1/us_state/quantile_by-state.json': {
+        ...statesResponse,
+        meta: { ...statesResponse.meta, stat: 'quantile' },
+        rows: statesResponse.rows.map((row) => ({ ...row, stat: 'quantile', p: 0.5 })),
+      },
+      '/data/v1/sfi/Y1/us_state/quantile_overall.json': testResponse(
+        [testRow({ group: {}, stat: 'quantile', p: 0.5, estimate: 7.4 })],
+        { outcome: 'sfi', stat: 'quantile', scope: 'us_state', by: [] },
+      ),
+    })
+    const router = await renderAt('/states')
+    await screen.findByRole('group', { name: /Secure Flourishing Index by US state/ })
+    // Long enough for the check to have failed twice, and Correlates marked.
+    await screen.findByRole('link', { name: /^Correlates — needs the live data service/ })
+    const median = screen.getByRole('radio', { name: 'Median' })
+    expect(median).not.toBeDisabled()
+    fireEvent.click(median)
+    await waitFor(() => expect(router.state.location.searchStr).toContain('stat=quantile'))
+    expect(
+      await screen.findByRole('button', { name: 'Sort: Median, highest first' }),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(calls).toContain('/data/v1/sfi/Y1/us_state/quantile_by-state.json'))
+    expect(screen.queryByText(/(This view|Median) (— )?needs the live data service/)).toBeNull()
   })
 
   test('the states chart’s subtitle carries its state in the controls’ words', async () => {
@@ -424,7 +451,7 @@ describe('US States view', () => {
     const text = screen.getByRole('main').textContent ?? ''
     expect(text).not.toMatch(/adjust/i)
     expect(text).not.toContain('This link asked for something')
-    expect(calls.some((url) => url.includes('/v1/states?outcome=sfi&wave=Y2&stat=mean'))).toBe(true)
+    expect(calls).toContain('/data/v1/sfi/Y2/us_state/mean_by-state.json')
     expect(calls.some((url) => url.includes('adj'))).toBe(false)
   })
 

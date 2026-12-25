@@ -58,6 +58,8 @@ jobs:
             data/raw/
       - name: Build the data (all pipeline stages incl. static export)
         run: uv run flourish-pipeline run
+      - name: Write Change and US States as files (ADR-0035)
+        run: uv run python -m flourish_api.static_views
       - name: Test against the built data (raw + built markers active)
         run: uv run pytest
       - name: Upload build under its data_version

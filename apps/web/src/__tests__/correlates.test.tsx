@@ -12,7 +12,7 @@ import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { predictorOrder } from '../api/correlates'
-import { resetNegativePathCache } from '../api/estimates'
+import { resetNegativePathCache } from '../api/staticFirst'
 import type {
   ApiHealth,
   CorrelationsResponse,

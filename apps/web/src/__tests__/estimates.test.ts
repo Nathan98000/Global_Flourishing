@@ -7,13 +7,13 @@ import {
   canonicalParams,
   exportCsvUrl,
   fetchEstimates,
-  resetNegativePathCache,
   staticPathFor,
   type AggregateRequest,
 } from '../api/estimates'
 import { ApiError, NetworkError } from '../api/errors'
 import { atlasRequest, parseAtlasSearch } from '../state/search'
 import { fetchApiJson } from '../api/http'
+import { resetNegativePathCache } from '../api/staticFirst'
 import {
   attendVariable,
   happyVariable,
@@ -45,6 +45,30 @@ function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
 
 beforeEach(() => resetNegativePathCache())
 afterEach(() => vi.unstubAllGlobals())
+
+describe('a site published with no live service (ADR-0035)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  test('files answer as ever; anything else is offline at once, with no request', async () => {
+    vi.stubEnv('VITE_API_BASE_URL', 'none')
+    vi.resetModules()
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(testResponse([])))
+    vi.stubGlobal('fetch', fetchMock)
+    const http = await import('../api/http')
+    const errors = await import('../api/errors')
+    const { fetchEstimates: ask } = await import('../api/estimates')
+    expect((await ask(byCountry, context)).source).toBe('static')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await expect(http.fetchApiJson('none/health')).rejects.toBeInstanceOf(errors.NetworkError)
+    await expect(ask({ ...byCountry, stat: 'quantile' }, context)).rejects.toBeInstanceOf(
+      errors.NetworkError,
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('the Atlas Distribution with no countries chosen (F9)', () => {
   test('its first four come from the static tier: the distribution and the order both precomputed', () => {

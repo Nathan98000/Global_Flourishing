@@ -1,5 +1,5 @@
 // The Change view (Phase 5): the same people a year later, rendered from
-// one /v1/change envelope. The guard that keeps owner decision 2 from
+// one /v1/change envelope, read from its file (ADR-0035). The guard that keeps owner decision 2 from
 // eroding lives here: the default output shows no follow-up rate,
 // retention percentage or coverage figure, none of the jargon, and
 // not the caution sentence that was withdrawn (ADR-0013, revised) —
@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { resetNegativePathCache } from '../api/estimates'
+import { resetNegativePathCache } from '../api/staticFirst'
 import type { ApiHealth, EstimateRow, VariableDetail, VariableSummary } from '../api/types'
 import { ChangeDots, changeScale } from '../charts/ChangeDots'
 import { formatChange, formatEstimate } from '../format'
@@ -208,10 +208,10 @@ const tier: Routes = {
   '/data/v1/HAPPY/variable.json': happyDetail,
   '/data/v1/ATTEND_SVCS/variable.json': attendDetail,
   '/data/v1/CLOSE_TO/variable.json': closeToDetail,
-  '/v1/change?outcome=CLOSE_TO': closeToChange,
+  '/data/v1/CLOSE_TO/change/Y1-Y2.json': closeToChange,
   '/health': okHealth,
-  '/v1/change?outcome=HAPPY': happyChange,
-  '/v1/change?outcome=ATTEND_SVCS': attendChange,
+  '/data/v1/HAPPY/change/Y1-Y2.json': happyChange,
+  '/data/v1/ATTEND_SVCS/change/Y1-Y2.json': attendChange,
 }
 
 afterEach(() => {
@@ -233,6 +233,30 @@ async function renderAt(path: string) {
   return router
 }
 
+describe('with the live data service off (ADR-0035)', () => {
+  const down: Routes = { ...tier, '/health': new TypeError('fetch failed') }
+
+  test('the page answers from its file, and says nothing of the service', async () => {
+    mockFetch(down)
+    await renderAt('/change?outcome=HAPPY')
+    expect(
+      await screen.findByRole('group', { name: /mean change among the same people/ }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/This view needs the live data service/)).toBeNull()
+  })
+
+  test('a file that is missing leaves the plain line, naming the other pages', async () => {
+    mockFetch({
+      ...down,
+      '/data/v1/HAPPY/change/Y1-Y2.json': new Response('not found', { status: 404 }),
+      '/v1/change': new TypeError('fetch failed'),
+    })
+    await renderAt('/change?outcome=HAPPY')
+    const line = await screen.findByText(/This view needs the live data service, which is offline/)
+    expect(line).toHaveTextContent('The Atlas, What Matters, US States and Segments still work.')
+  })
+})
+
 describe('Change view', () => {
   test('default output: no follow-up rate, no coverage figure, no jargon, no caution sentence', async () => {
     const calls = mockFetch(tier)
@@ -250,9 +274,12 @@ describe('Change view', () => {
     // The statistic keeps its name: "Mean change", never an "average".
     expect(text).toMatch(/Mean change on the 0–10 scale/)
     expect(text).not.toMatch(/\bAverage\b|Middle value|All answers|likely range/)
-    // Only the change request reaches the API; the earlier wave's
-    // cross-section is no longer fetched for anything.
-    expect(calls.filter((url) => url.includes('/v1/change'))).toHaveLength(1)
+    // One file answers the page, the live service nothing (ADR-0035);
+    // the earlier wave's cross-section is no longer fetched for anything.
+    expect(calls.filter((url) => url.includes('/change/'))).toEqual([
+      '/data/v1/HAPPY/change/Y1-Y2.json',
+    ])
+    expect(calls.some((url) => url.includes('/v1/change'))).toBe(false)
     expect(calls.some((url) => url.includes('/Y1/mean_by-country_code'))).toBe(false)
     // Plain-words copy, wave into the subtitle, sign on every change;
     // the estimate and its interval are still on the page.
@@ -399,7 +426,7 @@ describe('Change view', () => {
     })
     await renderAt('/change?outcome=LONELY')
     expect(await screen.findByText('Asked only once')).toBeInTheDocument()
-    expect(calls.some((url) => url.includes('/v1/change'))).toBe(false)
+    expect(calls.some((url) => url.includes('/change/') || url.includes('/v1/change'))).toBe(false)
   })
 
   test('the value label — "Mean change" — reverses the order and writes dir (ADR-0029)', async () => {

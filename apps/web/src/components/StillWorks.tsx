@@ -1,19 +1,21 @@
 // What still works without the live data service (F13): the pages the
-// built-in data answers — the Atlas, Segments and What Matters — named,
-// each a link. The offline banner and every view's offline line say it
-// the same way.
+// built-in data answers — every chart page but Correlates (ADR-0035) —
+// named, each a link. The offline banner and every view's offline line
+// say it the same way.
 
 import { Link } from '@tanstack/react-router'
 import { Fragment } from 'react'
 
 const STATIC_PAGES = [
   { to: '/', label: 'Atlas', article: true },
-  { to: '/segments', label: 'Segments', article: false },
+  { to: '/change', label: 'Change', article: false },
   { to: '/what-matters', label: 'What Matters', article: false },
+  { to: '/states', label: 'US States', article: false },
+  { to: '/segments', label: 'Segments', article: false },
 ] as const
 
-/** "The Atlas, Segments and What Matters still work." — less the page
- * the line is on (`except`, its path). */
+/** "The Atlas, Change, What Matters, US States and Segments still work."
+ * — less the page the line is on (`except`, its path). */
 export function StillWorks({ except }: { except?: string }) {
   const pages = STATIC_PAGES.filter((page) => page.to !== except)
   return (

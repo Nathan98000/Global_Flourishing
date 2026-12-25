@@ -4,7 +4,7 @@
 // Cloud Run instance while the visitor reads a static chart.
 
 import { useQuery } from '@tanstack/react-query'
-import { API_BASE_URL, HEALTH_RETRY_DELAY_MS, STATIC_BASE_URL } from '../config'
+import { API_BASE_URL, HAS_LIVE_SERVICE, HEALTH_RETRY_DELAY_MS, STATIC_BASE_URL } from '../config'
 import { STATIC_MISS, fetchApiJson, fetchStaticJson } from './http'
 import type { ApiHealth, Meta } from './types'
 
@@ -33,7 +33,7 @@ export function useHealth() {
   return useQuery({
     queryKey: ['health'],
     queryFn: () => fetchApiJson<ApiHealth>(`${API_BASE_URL}/health`),
-    retry: 1,
+    retry: HAS_LIVE_SERVICE ? 1 : 0,
     retryDelay: HEALTH_RETRY_DELAY_MS,
   })
 }

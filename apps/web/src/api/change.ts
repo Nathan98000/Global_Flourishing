@@ -1,16 +1,15 @@
-// GET /v1/change — how the same people answered later (Phase 5). API-only:
-// nothing in the static tier precomputes change, so this module never
-// tries a static path. One request returns several row kinds in one
+// GET /v1/change — how the same people answered later (Phase 5). The
+// page's own requests, by country, are files (flourish_api.static_views,
+// ADR-0035); any other goes to the live service. One request returns several row kinds in one
 // envelope, discriminated by `row.stat`; the narrowing helpers below are
 // the only place the app reads that discriminator. `ChangeStat` is
 // deliberately separate from `Stat` (types.ts), which the Atlas and the
 // static tier depend on.
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { API_BASE_URL } from '../config'
 import type { DomainFilter } from './estimates'
-import { fetchApiJson } from './http'
 import { useMeta } from './meta'
+import { fetchStaticFirst } from './staticFirst'
 import type { EstimateResponse, EstimateRow, Wave } from './types'
 
 /** The stats /v1/change rows carry — never widened into `Stat`. A
@@ -75,10 +74,26 @@ export function canonicalChangeKey(request: ChangeRequest): string {
   return canonicalChangeParams(request).toString()
 }
 
-export function fetchChange(request: ChangeRequest): Promise<EstimateResponse> {
-  return fetchApiJson<EstimateResponse>(
-    `${API_BASE_URL}/v1/change?${canonicalChangeParams(request).toString()}`,
+/** The file that answers this request, or null when only the live
+ * service can: every country, on the comparison's own weight. */
+export function changeStaticPath(request: ChangeRequest): string | null {
+  if (request.by.join() !== 'country_code') return null
+  if (request.countries?.length || request.filters?.length || request.rect) return null
+  if (request.scope && request.scope !== 'global') return null
+  const waves = [request.from, request.via, request.to].filter((wave) => wave !== undefined)
+  return `v1/${request.outcome}/change/${waves.join('-')}.json`
+}
+
+export async function fetchChange(
+  request: ChangeRequest,
+  dataVersion: string | null = null,
+): Promise<EstimateResponse> {
+  const { response } = await fetchStaticFirst(
+    changeStaticPath(request),
+    `/v1/change?${canonicalChangeParams(request).toString()}`,
+    dataVersion,
   )
+  return response
 }
 
 export function useChange(request: ChangeRequest | null) {
@@ -91,7 +106,7 @@ export function useChange(request: ChangeRequest | null) {
     placeholderData: keepPreviousData,
     queryFn: () => {
       if (request === null) throw new Error('change query ran before its inputs')
-      return fetchChange(request)
+      return fetchChange(request, dataVersion)
     },
   })
 }

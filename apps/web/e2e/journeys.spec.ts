@@ -1,11 +1,11 @@
 // The six Phase 4 journeys (§2.11) over the built app + fixture tier,
 // plus the Phase 5 launch-checklist journeys, the Correlates journey
 // (its three views, ADR-0019) and the phone-width rule (journeys 11 and
-// 12: no page scrolls sideways). No API runs in this suite: every Phase 4 view is static-first
-// (journey 6 blocks the API at the network level to prove it), and the
-// API-only Phase 5/6 views are served their real synthetic responses back
-// through route interception from public/data/_fixtures (written by
-// `make web-fixtures`).
+// 12: no page scrolls sideways). No API runs in this suite: every view but
+// Correlates is static-first (journey 6 blocks the API at the network
+// level to prove it), and Correlates is served its real synthetic
+// responses back through route interception from public/data/_fixtures
+// (written by `make web-fixtures`).
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,22 +33,15 @@ function jsonFixture(name: string): unknown {
   return JSON.parse(readFileSync(join(process.cwd(), 'public', 'data', '_fixtures', name), 'utf8'))
 }
 
-function apiFixture(name: string): { meta: Record<string, unknown>; rows: FixtureRow[] } {
-  return jsonFixture(name) as { meta: Record<string, unknown>; rows: FixtureRow[] }
-}
-
 /** A file of the static tier `make web-fixtures` wrote, by its path under
  * public/data — what the app itself fetches from /data. */
 function tierFile(path: string): unknown {
   return JSON.parse(readFileSync(join(process.cwd(), 'public', 'data', path), 'utf8'))
 }
 
-/** Serve the live-API routes from fixtures: health says the data is up. */
-async function serveApi(page: Page, routes: Record<string, unknown>) {
+/** The live service up, as a visitor would have it. */
+async function serviceUp(page: Page) {
   await page.route(`${API}/health`, (route) => route.fulfill({ json: okHealth }))
-  for (const [path, body] of Object.entries(routes)) {
-    await page.route(`${API}${path}**`, (route) => route.fulfill({ json: body }))
-  }
 }
 
 const JARGON = /retention|attrition|panel|longitudinal|cohort|wave pair|coverage/i
@@ -185,7 +178,7 @@ test('1 — Atlas: change the question through the picker and the year, share th
     'href',
     '/segments?outcome=HAPPY&wave=Y2',
   )
-  // (Offline here: the live-only pages' names say so — H6.)
+  // (Offline here: the live-only page's name says so — H6.)
   await expect(nav.getByRole('link', { name: /^Correlates\b/ })).toHaveAttribute(
     'href',
     '/correlates',
@@ -301,7 +294,7 @@ test('5 — one light theme, whatever the OS prefers', async ({ page }) => {
   ).toBe('light')
 })
 
-test('6 — with the API blocked at the network level, the Atlas still renders, nothing moves, and the nav says which pages need the service', async ({
+test('6 — with the API blocked at the network level, the Atlas, Change and US States still answer, nothing moves, and the nav says which page needs the service', async ({
   page,
 }) => {
   await page.route('http://localhost:8080/**', (route) => route.abort())
@@ -321,14 +314,14 @@ test('6 — with the API blocked at the network level, the Atlas still renders, 
   await expect(caption(page).getByText(/· 2023/)).toBeVisible()
   await expect(chartRegion(page)).toBeVisible()
   // …and once the health check has failed twice (H6), the nav marks the
-  // pages that need the live service, the reason in each link's name.
+  // page that needs the live service, the reason in its link's name.
   const nav = page.getByRole('navigation', { name: 'Main' })
-  for (const name of ['Change', 'Correlates', 'US States']) {
-    await expect(
-      nav.getByRole('link', { name: `${name} — needs the live data service, offline right now` }),
-    ).toBeVisible()
+  await expect(
+    nav.getByRole('link', { name: 'Correlates — needs the live data service, offline right now' }),
+  ).toBeVisible()
+  for (const name of ['Change', 'US States', 'Segments']) {
+    await expect(nav.getByRole('link', { name, exact: true })).toBeVisible()
   }
-  await expect(nav.getByRole('link', { name: 'Segments', exact: true })).toBeVisible()
   // Nothing is inserted above the page: the page never moves for it.
   expect(await page.evaluate('document.querySelector("main").previousElementSibling.tagName')).toBe(
     'HEADER',
@@ -352,12 +345,30 @@ test('6 — with the API blocked at the network level, the Atlas still renders, 
   await expect(caption(page).getByText(/^Mean score, 0–10/)).toBeVisible()
   await expect(page.getByRole('radio', { name: 'Median' })).toBeDisabled()
   await expect(page.getByText('Median — needs the live data service.')).toBeVisible()
-  // A page that needs the service says so itself, once, with what still
+  // Change and US States answer from files of their own (ADR-0035) — US
+  // States its medians too.
+  await page.goto('/change?outcome=HAPPY')
+  await expect(
+    page.getByRole('group', { name: /mean change among the same people/ }).getByRole('listitem'),
+  ).not.toHaveCount(0)
+  await page.goto('/states?outcome=HAPPY')
+  const states = page.getByRole('group', { name: /Happiness by US state/ })
+  await expect(states.getByRole('listitem')).not.toHaveCount(0)
+  await expect(page.getByText(/^United States overall:/)).toBeVisible()
+  await page.getByText('Median', { exact: true }).click()
+  await expect(page).toHaveURL(/stat=quantile/)
+  await expect(page.getByRole('button', { name: 'Sort: Median, highest first' })).toBeVisible()
+  await expect(states.getByRole('listitem')).not.toHaveCount(0)
+  await expect(page.getByText(/live data service/)).toHaveCount(0)
+  // The page that needs the service says so itself, once, with what still
   // works.
-  await nav.getByRole('link', { name: /^Change — / }).click()
-  await expect(page).toHaveURL(/\/change$/)
+  await nav.getByRole('link', { name: /^Correlates — / }).click()
+  await expect(page).toHaveURL(/\/correlates/)
   await expect(
     page.getByText(/This view needs the live data service, which is offline right now/),
+  ).toBeVisible()
+  await expect(
+    page.getByText(/The Atlas, Change, What Matters, US States and Segments still work\./),
   ).toBeVisible()
   await expect(page.getByText(/Some views need/)).toHaveCount(0)
 })
@@ -370,11 +381,11 @@ test('7 — Change with a country where fewer people answered again: the interva
   // data. The view must show its estimate and interval like any other
   // country's: no caution sentence (withdrawn — ADR-0013, revised), no
   // rate, no jargon; the n rides in the CSV (and the screen-reader table).
-  const change = apiFixture('change-HAPPY-Y1-Y2.json')
+  const change = tierFile('v1/HAPPY/change/Y1-Y2.json') as { rows: FixtureRow[] }
   for (const row of change.rows) {
     if (row.stat === 'change' && row.group['country_code'] === 1) row.n = 10
   }
-  await serveApi(page, { '/v1/change': change })
+  await page.route('**/data/v1/HAPPY/change/Y1-Y2.json', (route) => route.fulfill({ json: change }))
 
   await page.goto('/change?outcome=HAPPY')
   await expect(caption(page).first().getByText('Happiness', { exact: true })).toBeVisible()
@@ -432,7 +443,7 @@ test('8 — What Matters with a combined-midyear country: one view at a time —
   // country here; its midyear answers are ordinary cross-sections on the
   // midyear weight, and the view must show them without a word about
   // administration modes.
-  await page.route(`${API}/health`, (route) => route.fulfill({ json: okHealth }))
+  await serviceUp(page)
   await page.goto('/what-matters')
   const views = page.getByRole('group', { name: 'View' })
 
@@ -522,11 +533,7 @@ test('8 — What Matters with a combined-midyear country: one view at a time —
 test('9 — US States: opens on the chart beside one US figure, finds a state, and the map loads its own topology chunk', async ({
   page,
 }) => {
-  await serveApi(page, {
-    '/v1/states': apiFixture('states-HAPPY-Y1.json'),
-    // The whole US on the state weight, which the states are read against.
-    '/v1/aggregate': apiFixture('states-HAPPY-Y1-overall.json'),
-  })
+  await serviceUp(page)
   await page.goto('/states?outcome=HAPPY')
   await expect(caption(page).getByText('Happiness', { exact: true })).toBeVisible()
   // The chart by default (ADR-0030): each state's interval; the subtitle
@@ -628,7 +635,7 @@ test('9 — US States: opens on the chart beside one US figure, finds a state, a
 /** A fixture by name, or a 404 the page will show — never a silent stand-in. */
 function fixtureOr404(name: string) {
   try {
-    return { json: apiFixture(name) }
+    return { json: jsonFixture(name) }
   } catch {
     return { status: 404, json: { detail: `no fixture ${name}` } }
   }
@@ -729,7 +736,7 @@ test('10 — Correlates by task: Compare two and its picker, Swap, country by co
   const plan = JSON.parse(
     readFileSync(join(process.cwd(), 'public', 'data', '_fixtures', 'journey-10.json'), 'utf8'),
   ) as JourneyPlan
-  await page.route(`${API}/health`, (route) => route.fulfill({ json: okHealth }))
+  await serviceUp(page)
   await serveCorrelates(page)
   const views = page.getByRole('group', { name: 'View' })
 
@@ -1166,7 +1173,7 @@ test('11 — a phone never scrolls sideways: the Atlas, Correlates, the Codebook
   // about half a second apiece on the CI runner, so three times the
   // default allowance.
   test.setTimeout(90_000)
-  await page.route(`${API}/health`, (route) => route.fulfill({ json: okHealth }))
+  await serviceUp(page)
   await servePairs(page)
   // Every width and font is tried, so one run names every one that fails.
   const softly = expect.configure({ soft: true })
@@ -1259,10 +1266,7 @@ const LONG_NAME = 'Marital status, or the living arrangement nearest to one, whe
 test('12 — nor does a phone scroll sideways for the longest label, answer or name: a codebook entry, Segments and Change with their options sheets open, from 320 to 390 px in both fonts — Change on a phone turned on its side too', async ({
   page,
 }) => {
-  await page.route(`${API}/health`, (route) => route.fulfill({ json: okHealth }))
-  await page.route(`${API}/v1/change**`, (route) =>
-    route.fulfill({ json: apiFixture('change-ATTEND_SVCS-Y1-Y2.json') }),
-  )
+  await serviceUp(page)
   // Fixture rows made too wide for a phone — never real data. The Marital
   // status entry's first label has nowhere to break, and its name in the
   // catalog is a sentence; Service attendance's first answer is one too,
@@ -1377,7 +1381,7 @@ test('13 — a phone: the chart on the first screen; pick a question, reverse th
   page,
 }) => {
   // The live service up, as a visitor would have it.
-  await page.route(`${API}/health`, (route) => route.fulfill({ json: okHealth }))
+  await serviceUp(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await expect(page.locator('main figure').first()).toBeVisible()
@@ -1433,7 +1437,7 @@ test('14 — a keyboard reads a chart row by row: one tab stop, ↑ ↓ Home End
   page,
 }) => {
   // The live service up, as a visitor would have it.
-  await page.route(`${API}/health`, (route) => route.fulfill({ json: okHealth }))
+  await serviceUp(page)
   await page.goto('/')
   const chart = page.getByRole('group', { name: /by country/ })
   const rows = chart.getByRole('listitem')
@@ -1495,10 +1499,6 @@ test('14 — a keyboard reads a chart row by row: one tab stop, ↑ ↓ Home End
 
   // US States: a found state holds the tab stop, and its pinned card
   // steps aside while the row's own card is open.
-  await serveApi(page, {
-    '/v1/states': apiFixture('states-HAPPY-Y1.json'),
-    '/v1/aggregate': apiFixture('states-HAPPY-Y1-overall.json'),
-  })
   await page.goto('/states?outcome=HAPPY')
   const states = page.getByRole('group', { name: /Happiness by US state/ })
   await expect(states.getByRole('listitem').first()).toBeAttached()
@@ -1520,7 +1520,6 @@ test('14 — a keyboard reads a chart row by row: one tab stop, ↑ ↓ Home End
 
   // Change reads the same way (H2, ADR-0033): each country named with its
   // change, its card on focus.
-  await serveApi(page, { '/v1/change': apiFixture('change-HAPPY-Y1-Y2.json') })
   await page.goto('/change?outcome=HAPPY')
   const change = page.getByRole('group', { name: /mean change among the same people/ })
   const changeRows = change.getByRole('listitem')
@@ -1599,11 +1598,7 @@ test('15 — on a phone every control is a finger’s target: 44 px tall at 390 
   page,
 }) => {
   test.setTimeout(90_000)
-  await serveApi(page, {
-    '/v1/states': apiFixture('states-HAPPY-Y1.json'),
-    '/v1/aggregate': apiFixture('states-HAPPY-Y1-overall.json'),
-    '/v1/change': apiFixture('change-HAPPY-Y1-Y2.json'),
-  })
+  await serviceUp(page)
   await serveCorrelates(page)
   await page.setViewportSize({ width: 390, height: 844 })
   const softly = expect.configure({ soft: true })
@@ -1648,11 +1643,7 @@ test.describe('a phone’s taps', () => {
     page,
   }) => {
     test.setTimeout(90_000)
-    await serveApi(page, {
-      '/v1/states': apiFixture('states-HAPPY-Y1.json'),
-      '/v1/aggregate': apiFixture('states-HAPPY-Y1-overall.json'),
-      '/v1/change': apiFixture('change-HAPPY-Y1-Y2.json'),
-    })
+    await serviceUp(page)
     for (const path of [
       '/?outcome=HAPPY',
       '/change?outcome=HAPPY',

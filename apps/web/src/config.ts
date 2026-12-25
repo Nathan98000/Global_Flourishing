@@ -2,6 +2,11 @@
 export const API_BASE_URL: string =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:8080'
 
+/** A site published with no live data service (VITE_API_BASE_URL=none,
+ * ADR-0035) asks for nothing beyond its own files: what only the service
+ * could answer reads as offline, at once and without a request. */
+export const HAS_LIVE_SERVICE: boolean = API_BASE_URL !== 'none'
+
 // The health check is retried once, this long after a failure, before
 // the live service counts as offline (H6: a blip, a 429 or a cold start
 // marked it offline for the whole visit). At once under the test runner.

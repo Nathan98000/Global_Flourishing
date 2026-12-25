@@ -2,7 +2,7 @@
 // their query strings are canonical, the change envelope's row kinds
 // narrow by stat, and the warm-up ping is one fire-and-forget request.
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   canonicalChangeKey,
   canonicalChangeParams,
@@ -16,6 +16,7 @@ import {
 } from '../api/change'
 import { ApiError } from '../api/errors'
 import { canonicalStatesParams, fetchStates } from '../api/states'
+import { resetNegativePathCache } from '../api/staticFirst'
 import { isStat } from '../api/types'
 import { testResponse, testRow } from '../test-utils/fixtures'
 
@@ -30,6 +31,8 @@ function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
 }
 
 const pair: ChangeRequest = { outcome: 'HAPPY', from: 'Y1', to: 'Y2', by: ['country_code'] }
+
+beforeEach(() => resetNegativePathCache())
 
 describe('change requests', () => {
   test('canonical params carry the API names in a stable order', () => {
@@ -53,14 +56,33 @@ describe('change requests', () => {
     expect(canonicalChangeKey({ ...pair, scope: 'global' })).toBe(canonicalChangeKey(pair))
   })
 
-  test('fetchChange hits /v1/change only — never a static path', async () => {
+  test('fetchChange reads the page’s file, and asks /v1/change only when there is none (ADR-0035)', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(testResponse([])))
     vi.stubGlobal('fetch', fetchMock)
     await fetchChange(pair)
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(
-      /\/v1\/change\?outcome=HAPPY&from=Y1&to=Y2&by=country_code$/,
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      '/data/v1/HAPPY/change/Y1-Y2.json',
+    ])
+    // A miss falls back, and is not looked for again.
+    fetchMock.mockReset()
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.startsWith('/data/')
+          ? new Response('', { status: 404 })
+          : jsonResponse(testResponse([])),
+      ),
     )
+    await fetchChange(pair)
+    await fetchChange(pair)
+    const calls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(calls).toHaveLength(3)
+    expect(calls[1]).toMatch(/\/v1\/change\?outcome=HAPPY&from=Y1&to=Y2&by=country_code$/)
+    expect(calls[2]).toBe(calls[1])
+    // A request no file answers goes straight to the service.
+    fetchMock.mockClear()
+    await fetchChange({ ...pair, countries: [22] })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('filter=country_code%3A22')
   })
 
   test('a 422 surfaces as a validation ApiError with the server messages', async () => {
@@ -124,11 +146,23 @@ describe('states requests', () => {
     )
   })
 
-  test('fetchStates hits /v1/states', async () => {
+  test('fetchStates reads the page’s file, then falls back to /v1/states (ADR-0035)', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(testResponse([])))
     vi.stubGlobal('fetch', fetchMock)
+    await fetchStates({ outcome: 'sfi', wave: 'Y1', stat: 'quantile' })
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      '/data/v1/sfi/Y1/us_state/quantile_by-state.json',
+    ])
+    fetchMock.mockReset()
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.startsWith('/data/')
+          ? new Response('', { status: 404 })
+          : jsonResponse(testResponse([])),
+      ),
+    )
     await fetchStates({ outcome: 'sfi', wave: 'Y1', stat: 'mean' })
-    expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(
+    expect(String(fetchMock.mock.calls[1]?.[0])).toMatch(
       /\/v1\/states\?outcome=sfi&wave=Y1&stat=mean$/,
     )
   })

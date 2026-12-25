@@ -4,9 +4,12 @@
 // matches a real /v1/export.csv response for the same query.
 
 import { describe, expect, test } from 'vitest'
+import { changeStaticPath } from '../api/change'
 import { staticPathFor } from '../api/estimates'
-import type { EstimateResponse, Meta, VariableList } from '../api/types'
+import { statesStaticPath } from '../api/states'
+import type { EstimateResponse, Meta, Stat, VariableList, Wave } from '../api/types'
 import { csvLabels, responseToCsv } from '../export/csv'
+import { changeRequest, parseChangeSearch, parseStatesSearch, statesRequest } from '../state/search'
 import { fixtureTierPresent, readFixtureJson, readFixtureText } from '../test-utils/staticTier'
 
 interface IndexFile {
@@ -19,6 +22,7 @@ interface IndexFile {
     stat?: string
     by?: string[]
     kind?: string
+    waves?: string[]
   }[]
 }
 
@@ -86,6 +90,93 @@ describe('staticPathFor mirrors the exporter', () => {
     const envelope = readFixtureJson<EstimateResponse>(path as string)
     expect(envelope.rows.length).toBeGreaterThan(0)
     expect(envelope.meta.weight).toBe('w_c1')
+  })
+})
+
+describe('Change and US States are files too (ADR-0035)', () => {
+  const listed = (kind: string) => index.files.filter((file) => file.kind === kind)
+
+  test('every change file is the path of its comparison’s request', () => {
+    expect(listed('change').length).toBeGreaterThan(3)
+    for (const file of listed('change')) {
+      const waves = file.waves as Wave[]
+      const request = {
+        outcome: file.outcome,
+        from: waves[0]!,
+        to: waves[waves.length - 1]!,
+        via: waves.length === 3 ? ('MY' as const) : undefined,
+        by: ['country_code'],
+      }
+      expect(changeStaticPath(request)).toBe(file.path)
+    }
+  })
+
+  test('every state file, and the US overall beside it, is a path the page computes', () => {
+    expect(listed('states').length).toBeGreaterThan(10)
+    expect(listed('states_overall')).toHaveLength(listed('states').length)
+    for (const file of listed('states')) {
+      const request = {
+        outcome: file.outcome,
+        wave: file.wave as Wave,
+        stat: file.stat as Stat,
+      }
+      expect(statesStaticPath(request)).toBe(file.path)
+    }
+    for (const file of listed('states_overall')) {
+      const request = {
+        outcome: file.outcome,
+        wave: file.wave as Wave,
+        stat: file.stat as Stat,
+        by: [],
+        scope: 'us_state' as const,
+      }
+      expect(
+        staticPathFor(request, {
+          variable: byName.get(file.outcome),
+          breakdowns: meta.breakdowns,
+        }),
+      ).toBe(file.path)
+    }
+  })
+
+  test('whatever the two pages can be asked is a file: each question, year and statistic', () => {
+    const paths = new Set(index.files.map((file) => file.path))
+    for (const name of new Set(index.files.map((file) => file.outcome))) {
+      const variable = byName.get(name)!
+      const waves = variable.waves_available
+      if (!index.files.some((file) => file.outcome === name && file.kind === undefined)) continue
+      if (waves.includes('Y1') && waves.includes('Y2')) {
+        const path = changeStaticPath(changeRequest(parseChangeSearch({ outcome: name })))
+        expect(paths.has(path!), path!).toBe(true)
+      }
+      const numeric = variable.scale_type === 'scale_0_10' || variable.scale_type === 'count'
+      for (const wave of waves) {
+        for (const stat of numeric ? [undefined, 'quantile'] : [undefined]) {
+          const search = parseStatesSearch({ outcome: name, wave, stat })
+          const path = statesStaticPath(statesRequest(search, variable))
+          expect(paths.has(path!), path!).toBe(true)
+        }
+      }
+    }
+  })
+
+  test('a request with a filter, or another weight, has no file', () => {
+    const change = { outcome: 'HAPPY', from: 'Y1', to: 'Y2', by: ['country_code'] } as const
+    expect(changeStaticPath({ ...change, by: ['country_code'], countries: [22] })).toBeNull()
+    expect(changeStaticPath({ ...change, by: ['country_code'], rect: true })).toBeNull()
+    expect(changeStaticPath({ ...change, by: ['country_code'], scope: 'us_state' })).toBeNull()
+    expect(
+      changeStaticPath({
+        ...change,
+        by: ['country_code'],
+        filters: [{ column: 'gender', values: [1] }],
+      }),
+    ).toBeNull()
+    expect(changeStaticPath({ ...change, by: ['country_code', 'gender'] })).toBeNull()
+    const states = { outcome: 'HAPPY', wave: 'Y1', stat: 'mean' } as const
+    expect(statesStaticPath({ ...states, by: ['gender'] })).toBeNull()
+    expect(statesStaticPath({ ...states, oriented: true })).toBeNull()
+    expect(statesStaticPath({ ...states, filters: [{ column: 'gender', values: [1] }] })).toBeNull()
   })
 })
 

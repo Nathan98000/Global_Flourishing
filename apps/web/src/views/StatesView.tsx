@@ -9,11 +9,10 @@ import { getRouteApi } from '@tanstack/react-router'
 import { Suspense, lazy, useMemo, useRef, useState } from 'react'
 import { NetworkError } from '../api/errors'
 import { useEstimates } from '../api/estimates'
-import { useBootStatus, useHealth, useMeta } from '../api/meta'
+import { useBootStatus, useMeta } from '../api/meta'
 import { useStates } from '../api/states'
 import type { EstimateRow, Stat } from '../api/types'
 import { useVariable, useVariables } from '../api/variables'
-import { useWarmApi } from '../api/warm'
 import { ChartFigure } from '../charts/ChartFigure'
 import { ChartKey } from '../charts/ChartKey'
 import { SortHead } from '../charts/SortHead'
@@ -55,12 +54,10 @@ const US_OVERALL = 'United States overall'
 const route = getRouteApi('/states')
 
 export function StatesView() {
-  useWarmApi()
   const search = route.useSearch()
   const navigate = route.useNavigate()
   const meta = useMeta()
   const boot = useBootStatus()
-  const health = useHealth()
   // Find a state: the state picked out, until cleared.
   const [found, setFound] = useState<string | undefined>()
   const narrow = useMediaQuery(NARROW_VIEWPORT)
@@ -96,9 +93,6 @@ export function StatesView() {
   const sheetClosed = () => {
     if (scrollPending.current) showFound()
   }
-  // Every state figure is the live service's: while it is down (or has
-  // no data) the page says so, and Median says why it can't be chosen.
-  const liveDown = health.isError || (health.isSuccess && health.data.data !== 'ok')
   const variables = useVariables()
   const variable = variables.data?.byName[search.outcome]
   const chartable = variable !== undefined && variable.servable
@@ -226,7 +220,7 @@ export function StatesView() {
     variable && (variable.scale_type === 'scale_0_10' || variable.scale_type === 'count')
       ? [
           { value: 'default', label: 'Mean' },
-          { value: 'quantile', label: 'Median', disabled: liveDown },
+          { value: 'quantile', label: 'Median' },
         ]
       : null
 
@@ -295,7 +289,6 @@ export function StatesView() {
           onChange={(value) =>
             setSearch({ stat: value === 'default' ? undefined : (value as Stat) })
           }
-          note={liveDown ? 'Median — needs the live data service.' : undefined}
         />
       )}
       <RadioRow
@@ -412,7 +405,7 @@ export function StatesView() {
         states.error instanceof NetworkError && !boot.apiReachable ? (
           // Offline: no chart, so no toolbar either (G11) — one line on
           // what still works.
-          <OfflineLine className={styles.hint} />
+          <OfflineLine except="/states" className={styles.hint} />
         ) : (
           // Another failure: no chart, no header; its controls stay
           // reachable here, a way out.

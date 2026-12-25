@@ -7,12 +7,14 @@ the same synthetic DuckDB the API tests use and the real exporter. Vitest,
 Playwright and Lighthouse all consume it, so CI never needs real data and
 no file derived from the release is ever committed (CLAUDE.md).
 
+Change and US States are files too (ADR-0035), written as `make
+static-views` writes them.
+
 Also drops `_fixtures/export-sample.csv` (a real /v1/export.csv response
 over the synthetic data) for the client-side CSV parity test, and — for
-the Phase 5/6 views, which the static tier never precomputes — real
-/v1/change, /v1/states and /v1/correlates responses the Playwright
-journeys serve back through route interception (no API process runs in
-that suite).
+Correlates, the one view with no files — real /v1/correlates and
+/v1/correlations responses the Playwright journeys serve back through
+route interception (no API process runs in that suite).
 """
 
 from __future__ import annotations
@@ -27,8 +29,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "services" / "api" / "tests"))
 
 from fastapi.testclient import TestClient  # noqa: E402
+from flourish_api import static_views  # noqa: E402
 from flourish_api.main import create_app  # noqa: E402
 from flourish_pipeline.aggregate import export_static  # noqa: E402
+from flourish_stats import SERVING_POLICY  # noqa: E402
 from synthetic_db import (  # noqa: E402
     add_countries,
     build_synthetic_db,
@@ -54,50 +58,22 @@ FIXTURE_OUTCOMES = (
 
 DATA_VERSION = "synthetic.0.0.1"
 
-#: API-only responses for the Phase 5/6 journeys: a 0-10 pair (change +
-#: histogram), an ordinal pair (adds the transition matrix), the
-#: three-point panel, a state cross-section with the US overall on the
-#: state weight beside it, and
-#: the Correlates view's two shapes for the questions journey 10's old
-#: links visit — the ranked list for Testland and the cross-country sweep
-#: (the page never asks for the adjusted models, ADR-0018). The rest of
-#: that journey's responses are planned below.
-API_FIXTURES: tuple[tuple[str, str, dict[str, str]], ...] = (
+#: API-only responses: the Correlates view's two shapes for the questions
+#: journey 10's old links visit — the ranked list for Testland and the
+#: cross-country sweep (the page never asks for the adjusted models,
+#: ADR-0018). The rest of that journey's responses are planned below.
+API_FIXTURES: tuple[tuple[str, str, dict[str, str]], ...] = tuple(
     (
-        "change-HAPPY-Y1-Y2.json",
-        "/v1/change",
-        {"outcome": "HAPPY", "from": "Y1", "to": "Y2", "by": "country_code"},
-    ),
-    (
-        "change-ATTEND_SVCS-Y1-Y2.json",
-        "/v1/change",
-        {"outcome": "ATTEND_SVCS", "from": "Y1", "to": "Y2", "by": "country_code"},
-    ),
-    (
-        "change-BALANCE-Y1-MY-Y2.json",
-        "/v1/change",
-        {"outcome": "BALANCE", "from": "Y1", "via": "MY", "to": "Y2", "by": "country_code"},
-    ),
-    ("states-HAPPY-Y1.json", "/v1/states", {"outcome": "HAPPY", "wave": "Y1", "stat": "mean"}),
-    # The whole US on the state weight: the reference the states are read against.
-    (
-        "states-HAPPY-Y1-overall.json",
-        "/v1/aggregate",
-        {"outcome": "HAPPY", "wave": "Y1", "stat": "mean", "scope": "us_state"},
-    ),
-    *(
-        (
-            f"correlates-{outcome}-Y1-{shape}.json",
-            "/v1/correlates",
-            {
-                "outcome": outcome,
-                "wave": "Y1",
-                **({"filter": "country_code:1"} if shape == "ranked" else {"by": "country_code"}),
-            },
-        )
-        for outcome in ("sfi", "HAPPY", "LONELY", "gad2_score")
-        for shape in ("ranked", "across")
-    ),
+        f"correlates-{outcome}-Y1-{shape}.json",
+        "/v1/correlates",
+        {
+            "outcome": outcome,
+            "wave": "Y1",
+            **({"filter": "country_code:1"} if shape == "ranked" else {"by": "country_code"}),
+        },
+    )
+    for outcome in ("sfi", "HAPPY", "LONELY", "gad2_score")
+    for shape in ("ranked", "across")
 )
 
 #: Journey 10's path (ADR-0019, ADR-0020), in the synthetic data: it lands
@@ -307,11 +283,14 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as tmp:
         db_path = build_synthetic_db(Path(tmp))
-        index = export_static(db_path, target, data_version=DATA_VERSION, only=FIXTURE_OUTCOMES)
+        export_static(db_path, target, data_version=DATA_VERSION, only=FIXTURE_OUTCOMES)
 
         # 60 synthetic people per country: rank at a lower floor than the
         # serving default (100) so the fixtures carry a ranked list.
-        client = TestClient(create_app(synthetic_settings(Path(tmp))))
+        app = create_app(synthetic_settings(Path(tmp)))
+        static_views.write(app.state.store, target, SERVING_POLICY, only=FIXTURE_OUTCOMES)
+        index = json.loads((target / "index.json").read_text())
+        client = TestClient(app)
         sample = client.get(
             "/v1/export.csv", params={"outcome": "HAPPY", "wave": "Y1", "by": "country_code"}
         )

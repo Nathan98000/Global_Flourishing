@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { resetNegativePathCache } from '../api/estimates'
+import { resetNegativePathCache } from '../api/staticFirst'
 import type { ApiHealth, VariableDetail } from '../api/types'
 import { tipText } from '../charts/theme'
 import { barLabels } from '../test-utils/bar'
@@ -626,25 +626,19 @@ test('an unknown measure gets the empty state, not an API error (F4)', async () 
   )
 })
 
-test('with the API down the Atlas renders with nothing above it; the nav marks the pages that need the service (H6)', async () => {
+test('with the API down the Atlas renders with nothing above it; the nav marks the page that needs the service (H6)', async () => {
   const calls = mockFetch({ ...staticTier, '/health': new TypeError('fetch failed') })
   await renderAt('/')
   const nav = screen.getByRole('navigation', { name: 'Main' })
-  // Each page that needs the live service says so in its link: a compact
+  // The page that needs the live service says so in its link: a compact
   // mark, the reason in full in the link's name.
   expect(
     await within(nav).findByRole('link', {
-      name: 'Change — needs the live data service, offline right now',
+      name: 'Correlates — needs the live data service, offline right now',
     }),
-  ).toHaveTextContent('Changeoffline')
-  for (const name of ['Correlates', 'US States']) {
-    expect(
-      within(nav).getByRole('link', {
-        name: `${name} — needs the live data service, offline right now`,
-      }),
-    ).toBeInTheDocument()
-  }
-  for (const name of ['Atlas', 'What Matters', 'Segments', 'Methods']) {
+  ).toHaveTextContent('Correlatesoffline')
+  // Change and US States answer from files of their own (ADR-0035).
+  for (const name of ['Atlas', 'Change', 'What Matters', 'US States', 'Segments', 'Methods']) {
     expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
   }
   // Nothing is inserted above the page (it pushed the page down), and no
@@ -682,7 +676,9 @@ test('the health check is retried once: a blip does not mark the service offline
   await renderAt('/')
   await waitFor(() => expect(attempts).toBe(2))
   const nav = screen.getByRole('navigation', { name: 'Main' })
-  await waitFor(() => expect(within(nav).getByRole('link', { name: 'Change' })).toBeInTheDocument())
+  await waitFor(() =>
+    expect(within(nav).getByRole('link', { name: 'Correlates' })).toBeInTheDocument(),
+  )
   expect(within(nav).queryByText('offline')).toBeNull()
   expect(await screen.findByRole('radio', { name: 'Median' })).not.toBeDisabled()
 })
@@ -739,9 +735,9 @@ test('an API without a data build marks the nav, with no band above the page', a
   const nav = screen.getByRole('navigation', { name: 'Main' })
   expect(
     await within(nav).findByRole('link', {
-      name: 'Change — needs the live data service, which has no data yet',
+      name: 'Correlates — needs the live data service, which has no data yet',
     }),
-  ).toHaveTextContent('Changeno data')
+  ).toHaveTextContent('Correlatesno data')
   expect(screen.getByRole('main').previousElementSibling?.tagName).toBe('HEADER')
 })
 

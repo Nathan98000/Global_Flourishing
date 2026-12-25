@@ -23,7 +23,6 @@ import { NetworkError } from '../api/errors'
 import { useBootStatus, useMeta } from '../api/meta'
 import type { EstimateRow, VariableSummary, Wave } from '../api/types'
 import { useVariable, useVariables } from '../api/variables'
-import { useWarmApi } from '../api/warm'
 import { ChangeDots, changeBounds } from '../charts/ChangeDots'
 import { ChartFigure, type CsvExport } from '../charts/ChartFigure'
 import { ChartKey } from '../charts/ChartKey'
@@ -83,7 +82,6 @@ const pairSupported = (pair: Pair, waves: readonly string[]) =>
   [pair.from, pair.via, pair.to].every((wave) => wave === undefined || waves.includes(wave))
 
 export function ChangeView() {
-  useWarmApi()
   const search = route.useSearch()
   const navigate = route.useNavigate()
   const meta = useMeta()
@@ -417,7 +415,7 @@ export function ChangeView() {
         <LoadingBlock height={420} label="Loading estimates" />
       ) : change.isError ? (
         change.error instanceof NetworkError && !boot.apiReachable ? (
-          <OfflineLine className={styles.hint} />
+          <OfflineLine except="/change" className={styles.hint} />
         ) : (
           <ErrorState apiReachable={boot.apiReachable} error={change.error} />
         )

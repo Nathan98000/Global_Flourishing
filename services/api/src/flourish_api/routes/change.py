@@ -85,6 +85,40 @@ def change_tables(
     return tables
 
 
+def run_change(store: DataStore, query: ChangeQuery, policy: SuppressionPolicy) -> EstimateResponse:
+    """The whole answer to one change query — the route's, and the static
+    tier's (``flourish_api.static_views``)."""
+    assembled = assemble_change_frame(store, query)
+    rows = [
+        row
+        for table in change_tables(assembled, query, policy)
+        for row in rows_from_table(table, query.by)
+    ]
+    meta = ResponseMeta(
+        data_version=store.data_version,
+        outcome=query.outcome.name,
+        scale_type=query.outcome.scale_type,
+        direction=query.outcome.direction,
+        stat="change",
+        waves=list(query.waves),
+        scope=query.scope,
+        oriented=False,
+        weight_key=query.spec.key,
+        weight=query.spec.weight,
+        se_method=assembled.design.se_method,
+        ci_level=0.95,
+        suppression=SuppressionModel(threshold=policy.threshold, flag_below=policy.flag_below),
+        n_frame=assembled.frame.height,
+        n_valid=assembled.frame[assembled.value].drop_nulls().len(),
+        by=list(query.by),
+        filters={
+            **({"country_code": list(query.countries)} if query.countries else {}),
+            **{item.column: list(item.values) for item in query.filters},
+        },
+    )
+    return EstimateResponse(meta=meta, rows=rows)
+
+
 @router.get("/change", summary="Within-person change across waves")
 def change(
     store: Annotated[DataStore, Depends(require_data)],
@@ -121,32 +155,4 @@ def change(
         rect=rect,
         include=include,
     )
-    assembled = assemble_change_frame(store, query)
-    rows = [
-        row
-        for table in change_tables(assembled, query, policy)
-        for row in rows_from_table(table, query.by)
-    ]
-    meta = ResponseMeta(
-        data_version=store.data_version,
-        outcome=query.outcome.name,
-        scale_type=query.outcome.scale_type,
-        direction=query.outcome.direction,
-        stat="change",
-        waves=list(query.waves),
-        scope=query.scope,
-        oriented=False,
-        weight_key=query.spec.key,
-        weight=query.spec.weight,
-        se_method=assembled.design.se_method,
-        ci_level=0.95,
-        suppression=SuppressionModel(threshold=policy.threshold, flag_below=policy.flag_below),
-        n_frame=assembled.frame.height,
-        n_valid=assembled.frame[assembled.value].drop_nulls().len(),
-        by=list(query.by),
-        filters={
-            **({"country_code": list(query.countries)} if query.countries else {}),
-            **{item.column: list(item.values) for item in query.filters},
-        },
-    )
-    return EstimateResponse(meta=meta, rows=rows)
+    return run_change(store, query, policy)

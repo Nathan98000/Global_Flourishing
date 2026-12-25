@@ -46,7 +46,7 @@ describe('ErrorState', () => {
     // Plain words, not engineer words (F6).
     expect(screen.getByRole('alert')).toHaveTextContent('Live data service is offline')
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The Atlas, Segments and What Matters still work.',
+      'The Atlas, Change, What Matters, US States and Segments still work.',
     )
     expect(screen.getByRole('alert')).not.toHaveTextContent(/filters/)
   })

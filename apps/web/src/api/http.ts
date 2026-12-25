@@ -13,6 +13,7 @@
 // That also covers entries a browser stored under the API's old fixed
 // max-age. The static tier is served with revalidation and stays as is.
 
+import { HAS_LIVE_SERVICE } from '../config'
 import { NetworkError, errorFromResponse } from './errors'
 
 export const STATIC_MISS = Symbol('static-miss')
@@ -41,6 +42,7 @@ export async function fetchStaticJson<T>(url: string): Promise<T | typeof STATIC
 
 /** Fetch an API endpoint; throws ApiError for HTTP failures, NetworkError otherwise. */
 export async function fetchApiJson<T>(url: string): Promise<T> {
+  if (!HAS_LIVE_SERVICE) throw new NetworkError('this site has no live data service')
   let response: Response
   try {
     response = await fetch(url, { cache: 'no-cache' })

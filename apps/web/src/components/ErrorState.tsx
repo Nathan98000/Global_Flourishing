@@ -12,6 +12,9 @@ import { useContext } from 'react'
 import { ApiError, NetworkError } from '../api/errors'
 import styles from './ErrorState.module.css'
 
+/** The pages the built-in data answers, as StillWorks.tsx lists them. */
+const STILL_WORK = 'The Atlas, Change, What Matters, US States and Segments still work.'
+
 const SERVICE_ERROR = 'Something went wrong on our side.'
 
 function body(
@@ -26,7 +29,7 @@ function body(
         return {
           title: 'This deployment has no data build',
           lines: [
-            'The live data service is running without data, so some views can’t load. The Atlas, Segments and What Matters still work.',
+            `The live data service is running without data, so some views can’t load. ${STILL_WORK}`,
             ...error.details,
           ],
         }
@@ -49,9 +52,7 @@ function body(
     if (apiReachable) return { title: SERVICE_ERROR, lines: [], retry: true }
     return {
       title: 'Live data service is offline',
-      lines: [
-        'Some views need the live data service, which is offline. The Atlas, Segments and What Matters still work.',
-      ],
+      lines: [`Some views need the live data service, which is offline. ${STILL_WORK}`],
     }
   }
   return { title: SERVICE_ERROR, lines: [], retry: true }

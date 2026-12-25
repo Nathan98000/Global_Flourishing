@@ -1,16 +1,15 @@
-// The single estimates fetcher (ADR-0009): compute the static path when
-// the exporter precomputed this query, fall back to /v1/aggregate on a
-// miss or on anything the static tier can't answer (filters, a
-// variable-valued breakdown, quantiles, oriented). Both branches parse
-// into the same generated EstimateResponse type; the caller learns which
-// tier answered. Misses are cached per (data_version, path) so they cost
-// one round trip, not one per render.
+// The estimates fetcher (ADR-0009): compute the static path when the
+// exporter precomputed this query, fall back to /v1/aggregate on a miss
+// or on anything the static tier can't answer (filters, a
+// variable-valued breakdown, quantiles by country, oriented). Both
+// branches parse into the same generated EstimateResponse type; the
+// caller learns which tier answered (staticFirst.ts).
 
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
-import { API_BASE_URL, STATIC_BASE_URL } from '../config'
-import { STATIC_MISS, fetchApiJson, fetchStaticJson } from './http'
-import { type Tier, useMeta } from './meta'
-import type { EstimateResponse, Stat, VariableSummary, Wave } from './types'
+import { API_BASE_URL } from '../config'
+import { useMeta } from './meta'
+import { fetchStaticFirst, type EstimatesResult } from './staticFirst'
+import type { Stat, VariableSummary, Wave } from './types'
 import { useVariables } from './variables'
 
 export interface DomainFilter {
@@ -31,7 +30,9 @@ export interface AggregateRequest {
   oriented?: boolean
   p?: readonly number[]
   /** The US state scopes (their weight is resolved by the server from
-   * the weight table); absent = global. Never served statically. */
+   * the weight table); absent = global. Precomputed for the whole US
+   * on the state weight (`by` empty), which US States reads its states
+   * against. */
   scope?: 'global' | 'us_state' | 'us_state_adj'
 }
 
@@ -62,12 +63,24 @@ export interface StaticPathContext {
   breakdowns: readonly string[]
 }
 
+/** Where flourish_api.static_views puts a question's US figures at a
+ * wave: `by-state`, or `overall` for the whole US on the same weight.
+ * Medians only — a request for other quantiles has no file. */
+export function usStatePath(
+  request: { outcome: string; wave: Wave; stat: Stat; p?: readonly number[] },
+  figures: 'by-state' | 'overall',
+): string | null {
+  if (request.p !== undefined && request.p.join() !== '0.5') return null
+  return `v1/${request.outcome}/${request.wave}/us_state/${request.stat}_${figures}.json`
+}
+
 /**
  * The exporter's path for this request, or null when only the API can
  * answer it. Mirrors flourish_pipeline.aggregate: per outcome × wave,
  * the default stat by country and by country × one demographic, plus a
- * distribution by country for 0–10 scales. A wrong guess is safe — the
- * 404 falls back to the API — so this is a fast path, not a contract.
+ * distribution by country for 0–10 scales — and flourish_api.static_views,
+ * for the whole US on the state weight. A wrong guess is safe — the 404
+ * falls back to the API — so this is a fast path, not a contract.
  */
 export function staticPathFor(
   request: AggregateRequest,
@@ -77,8 +90,12 @@ export function staticPathFor(
   if (variable === undefined || !variable.servable) return null
   if (!variable.waves_available.includes(request.wave)) return null
   if (request.countries?.length || request.filters?.length) return null
+  if (request.oriented) return null
+  if (request.scope === 'us_state' && request.by.length === 0) {
+    return usStatePath(request, 'overall')
+  }
   if (request.scope && request.scope !== 'global') return null
-  if (request.oriented || request.stat === 'quantile') return null
+  if (request.stat === 'quantile') return null
   if (request.by[0] !== 'country_code') return null
   if (request.by.length === 1) {
     if (request.stat === 'distribution' && variable.scale_type === 'scale_0_10') {
@@ -101,35 +118,15 @@ export function staticPathFor(
   return `v1/${request.outcome}/${request.wave}/${request.stat}_by-country_code-${demographic}.json`
 }
 
-export interface EstimatesResult {
-  response: EstimateResponse
-  source: Tier
-}
-
-const negativeCache = new Set<string>()
-
-/** Test hook: forget which static paths have missed. */
-export function resetNegativePathCache(): void {
-  negativeCache.clear()
-}
-
-export async function fetchEstimates(
+export function fetchEstimates(
   request: AggregateRequest,
   context: StaticPathContext & { dataVersion: string | null },
 ): Promise<EstimatesResult> {
-  const path = staticPathFor(request, context)
-  if (path !== null) {
-    const missKey = `${context.dataVersion ?? 'unknown'}:${path}`
-    if (!negativeCache.has(missKey)) {
-      const hit = await fetchStaticJson<EstimateResponse>(`${STATIC_BASE_URL}/${path}`)
-      if (hit !== STATIC_MISS) return { response: hit, source: 'static' }
-      negativeCache.add(missKey)
-    }
-  }
-  const response = await fetchApiJson<EstimateResponse>(
-    `${API_BASE_URL}/v1/aggregate?${canonicalParams(request).toString()}`,
+  return fetchStaticFirst(
+    staticPathFor(request, context),
+    `/v1/aggregate?${canonicalParams(request).toString()}`,
+    context.dataVersion,
   )
-  return { response, source: 'api' }
 }
 
 /** The CSV download for the same query (served by the API). */
