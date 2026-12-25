@@ -1,6 +1,6 @@
 // Chart theme: every color is a `var(--token)` string straight into the
 // SVG, so charts follow tokens.css (ADR-0010) and no hex ever exists in
-// chart code. The map's sequential scale is *quantized* onto the seven
+// chart code. The matrices' sequential scale is *quantized* onto the seven
 // discrete ramp tokens for the same reason (no interpolation, no
 // resolved colors). Mark metrics follow the dataviz specs: thin bars
 // (≤ 24px), hairline solid grid, 9px dots on a 3px interval (ADR-0034).
@@ -59,10 +59,9 @@ export const INK_MUTED = 'var(--ink-muted)'
 export const GRID = 'var(--grid)'
 export const AXIS = 'var(--axis)'
 export const SURFACE = 'var(--surface)'
-/** The neutral for "no estimate" and unsurveyed land, and the outline
- * that keeps it apart from the ramp's lowest bin. */
-export const MAP_EMPTY = 'var(--map-empty)'
-export const MAP_EMPTY_OUTLINE = 'var(--map-empty-outline)'
+/** A mark that belongs to no series: the bar and the interval of the
+ * figure the rows are read against (RankedBar `overall`). */
+export const NEUTRAL_MARK = 'var(--ink-muted)'
 
 /** The six fixed SFI domain hues (proposal §4.4 — same hue, every view). */
 export const SFI_HUES: Record<string, string> = {
@@ -76,8 +75,8 @@ export const SFI_HUES: Record<string, string> = {
 
 export const SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)'] as const
 
-/** The sequential ramp, light → deep: the seven steps the US States map
- * and the What Matters matrix are quantized onto, and their keys show. */
+/** The sequential ramp, light → deep: the seven steps the What Matters
+ * matrix is quantized onto, and its key shows. */
 export const SEQUENTIAL_RAMP = [
   'var(--seq-100)',
   'var(--seq-200)',
@@ -91,12 +90,12 @@ export const SEQUENTIAL_RAMP = [
 /** Compare two's grid alone steps in nine — the seven, shade for shade,
  * then two deeper — so its fixed bins reach 90% and "Yes" at 84% and at
  * 93% are two shades (ADR-0020). Only the grid, its key and `shareTint`
- * read it: nine steps over a map's or a matrix's own range made those
- * pages much darker, their deepest three shades hard to tell apart. */
+ * read it: nine steps over a matrix's own range made its page much
+ * darker, its deepest three shades hard to tell apart. */
 export const SHARE_RAMP = [...SEQUENTIAL_RAMP, 'var(--seq-800)', 'var(--seq-900)'] as const
 
-/** A value in [lo, hi] onto the seven sequential ramp tokens (the map's
- * quantized scale; the What Matters matrix uses the same). */
+/** A value in [lo, hi] onto the seven sequential ramp tokens (the What
+ * Matters matrix's). */
 export function quantizeSequential(domain: [number, number]): (value: number) => string {
   const [lo, hi] = domain
   const steps = SEQUENTIAL_RAMP.length
@@ -111,7 +110,7 @@ export function quantizeSequential(domain: [number, number]): (value: number) =>
 /** The diverging ramp (Phase 6): rust for negative associations, the
  * page tone at zero, teal for positive — five tints per sign with a
  * stronger end step, every one designed for ink text on top (the
- * correlates matrix), quantized like the map ramp. */
+ * correlates matrix), quantized like the sequential ramp. */
 export const DIVERGING_RAMP = [
   'var(--div-n5)',
   'var(--div-n4)',
@@ -298,6 +297,9 @@ export interface TipContext {
   range?: Pick<VariableSummary, 'min' | 'max'>
   /** A derived score: its shares read "scored 7–8", not "answered". */
   score?: boolean
+  /** The short card (US States, ADR-0041): no scale after the value, and
+   * its people as "N = 1,204". */
+  brief?: boolean
 }
 
 /** "answered “Yes”", or "answered 7" for a bare number. */
@@ -312,7 +314,7 @@ export function valueLine(row: EstimateRow, context: TipContext = {}): string {
   if (row.estimate === null) return 'No estimate'
   const value = formatEstimate(row.estimate, row.stat)
   const { min, max } = context.range ?? { min: null, max: null }
-  const scale = min !== null && max !== null ? ` on a ${min}–${max} scale` : ''
+  const scale = min !== null && max !== null && !context.brief ? ` on a ${min}–${max} scale` : ''
   switch (row.stat) {
     case 'mean':
       return `Mean: ${value}${scale}`
@@ -409,6 +411,15 @@ export function sizeLine(row: EstimateRow): string | undefined {
   }
 }
 
+/** The short card's sample size (ADR-0041): "N = 1,204" — and, for a
+ * share, whose count is the people who gave its answer, "N = 312 who
+ * gave this answer": never read as everyone the share is out of. */
+export function briefSizeLine(row: EstimateRow): string | undefined {
+  if (row.estimate === null) return undefined
+  const count = `N = ${formatCount(row.n)}`
+  return isShareStat(row.stat) ? `${count} who gave this answer` : count
+}
+
 /** A hover card, one line each (ADR-0022): the heading — what the mark
  * is — then the value in words, its CI, and how many people it rests
  * on; a thin estimate says so last (ADR-0031). */
@@ -418,7 +429,7 @@ export function tipText(row: EstimateRow, heading: string, context: TipContext =
     context.detail,
     valueLine(row, context),
     ciLine(row),
-    sizeLine(row),
+    context.brief ? briefSizeLine(row) : sizeLine(row),
     isThin(row) ? THIN_LINE : undefined,
   ]
     .filter((line): line is string => Boolean(line))

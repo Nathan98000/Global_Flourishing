@@ -47,17 +47,16 @@ export interface ReadablePanel {
 }
 
 /** Where the keyboard is in a chart's rows, kept across its rebuilds (a
- * resize, a new render): the row holding the tab stop, the pinned row it
- * last moved to, and whether a row had focus when its layer was taken
- * out — the new layer's row then takes it back. */
+ * resize, a new render): the row holding the tab stop, and whether a row
+ * had focus when its layer was taken out — the new layer's row then takes
+ * it back. */
 export interface RowFocus {
   active: string | null
-  pinned: string | null
   reading: boolean
 }
 
 export function rowFocus(): RowFocus {
-  return { active: null, pinned: null, reading: false }
+  return { active: null, reading: false }
 }
 
 /** A readable row's name (H3, ADR-0032 revised): its label, then the
@@ -210,13 +209,9 @@ export function rowLayer(drawing: Element) {
   return { wrap, layer, place, show, hide }
 }
 
-/** The description of a pinned card's mark (how it is found again, to
- * step aside while its row's keyboard card is open). */
-export const PINNED_TIP = 'pinned tip'
-
 /** The rows as lists a keyboard reads one by one (G18, ADR-0032): one
- * tab stop on the chart — the pinned row's (US States' Find a state) or
- * where the reader left it, else the first — and the row it rests on
+ * tab stop on the chart — where the reader left it, else the first — and
+ * the row it rests on
  * opens its card, announced as its description. One list moves with
  * ↑ ↓ Home End; panels (a list each) move with ↑ ↓ inside a panel, Home
  * and End to its ends, Page Down and Page Up to the same row of the next
@@ -226,7 +221,6 @@ export function withReadableRows(
   drawing: Element,
   content: ReadableRow[] | ReadablePanel[],
   focus: RowFocus,
-  pinned: string | null = null,
 ): HTMLElement {
   const rows = rowLayer(drawing)
   const panels: ReadablePanel[] =
@@ -234,26 +228,14 @@ export function withReadableRows(
       ? (content as ReadablePanel[])
       : [{ name: '', rows: content as ReadableRow[] }]
   const grouped = panels.length > 1 || panels[0]?.name !== ''
-  if (pinned !== null && pinned !== focus.pinned) focus.active = pinned
-  focus.pinned = pinned
   const all = panels.flatMap((panel) => panel.rows)
   const start = Math.max(
     0,
     all.findIndex((row) => row.key === focus.active),
   )
-  // A pinned card steps aside while its row's own card is open.
-  const pinnedCards = [
-    ...drawing.querySelectorAll<SVGElement>(`g[aria-description="${PINNED_TIP}"]`),
-  ]
-  const open = (row: ReadableRow, item: HTMLElement | null) => {
-    const own = row.key === pinned
-    for (const card of pinnedCards) card.style.visibility = own ? 'hidden' : ''
+  const open = (row: ReadableRow, item: HTMLElement | null) =>
     rows.show(item, row.geometry, row.tip)
-  }
-  const close = () => {
-    for (const card of pinnedCards) card.style.visibility = ''
-    rows.hide()
-  }
+  const close = rows.hide
   // The row the pointer has open; `held` by a click, until the next one.
   let pointed: ReadableRow | null = null
   let held = false

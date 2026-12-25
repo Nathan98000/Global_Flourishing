@@ -82,8 +82,8 @@ const MARKS = [
   '--div-pos-mark',
 ]
 
-/** The sequential ramp (the US States map and the What Matters matrix),
- * light → dark: seven steps. */
+/** The sequential ramp (the What Matters matrix), light → dark: seven
+ * steps. */
 const SEQUENTIAL = [
   '--seq-100',
   '--seq-200',
@@ -156,7 +156,7 @@ describe.each([['light', light]] as const)('%s theme', (theme, vars) => {
 
   test('the sequential ramp reads against the surface', () => {
     // The deep end carries the high values: full non-text contrast — the
-    // map's and the matrix's seventh step, and the grid's ninth.
+    // matrix's seventh step, and the grid's ninth.
     assertContrast(vars, '--seq-700', '--surface', 3, theme)
     assertContrast(vars, '--seq-900', '--surface', 3, theme)
     // The light end must be a *visible tint* on the surface — the floor
@@ -170,22 +170,6 @@ describe.each([['light', light]] as const)('%s theme', (theme, vars) => {
       assertContrast(vars, SHARE[index] as string, SHARE[index + 1] as string, 1.1, theme)
     }
     expect(new Set(SHARE.map((name) => vars[name])).size).toBe(9)
-  })
-
-  test('"no estimate" is a neutral with an outline, apart from the lowest bin', () => {
-    // The outline is what separates the empty fill from any tint.
-    assertContrast(vars, '--map-empty-outline', '--map-empty', 2, theme)
-    assertContrast(vars, '--map-empty', '--surface', 1.15, theme)
-    // The neutral is achromatic next to the tinted first step: the
-    // spread of its RGB channels is a fraction of the ramp's.
-    const spread = (hex: string) => {
-      const raw = hex.replace('#', '')
-      const channels = [0, 2, 4].map((i) => Number.parseInt(raw.slice(i, i + 2), 16))
-      return Math.max(...channels) - Math.min(...channels)
-    }
-    expect(spread(vars['--map-empty'] as string) * 2).toBeLessThan(
-      spread(vars['--seq-100'] as string),
-    )
   })
 
   test('chart marks clear 3:1 against the plot surface', () => {
@@ -224,7 +208,7 @@ describe.each([['light', light]] as const)('%s theme', (theme, vars) => {
 
   test('the diverging ramp has eleven distinct steps', () => {
     expect(new Set(DIVERGING.map((name) => vars[name])).size).toBe(11)
-    // Both ends are visible against the neutral middle (the map ramp's floor).
+    // Both ends are visible against the neutral middle (the sequential ramp's floor).
     assertContrast(vars, '--div-n5', '--div-0', 1.15, theme)
     assertContrast(vars, '--div-p5', '--div-0', 1.15, theme)
     // The end step is a stronger step than the one before it, both ways.
@@ -241,7 +225,7 @@ describe.each([['light', light]] as const)('%s theme', (theme, vars) => {
   })
 })
 
-test('the charts read the ramps by these tokens: seven for the map and the matrix, nine for the grid', () => {
+test('the charts read the ramps by these tokens: seven for the matrix, nine for the grid', () => {
   const token = (name: string) => `var(${name})`
   expect([...SEQUENTIAL_RAMP]).toEqual(SEQUENTIAL.map(token))
   expect(SEQUENTIAL_RAMP).toHaveLength(7)

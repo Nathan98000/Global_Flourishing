@@ -27,7 +27,6 @@ import { groupValueLabel } from '../labels'
 import { ciExtents, fittedScale, measureBounds, phoneMinStep } from './domain'
 import styles from './RankedBar.module.css'
 import {
-  PINNED_TIP,
   plotRow,
   readableRowName,
   rowFocus as newRowFocus,
@@ -43,9 +42,9 @@ import {
   INK_SECONDARY,
   INTERVAL_WIDTH,
   MIN_ROWS,
+  NEUTRAL_MARK,
   ROW_HEIGHT,
   SURFACE,
-  TIP_OPTIONS,
   dotStyle,
   intervalColor,
   isThin,
@@ -85,19 +84,28 @@ export function rankEntries(
   }))
 }
 
-/** A reference estimate drawn as a dashed rule with its label at the
- * rule's top, above the chart, in ink (the US overall figure behind the
- * states; the All countries average across the countries) — never at its
- * foot, where a share chart's axis labels sit. */
+/** A reference estimate drawn on a dot chart as a dashed rule with its
+ * label at the rule's top, above the chart, in ink (the All countries
+ * average across the countries) — never at its foot. */
 export interface Reference {
   value: number
   label: string
 }
 
 /** Room above the top axis for the reference label, and where it sits:
- * its baseline clears the axis's tick labels (a share chart's too, G16). */
+ * its baseline clears the axis's tick labels (G16). */
 const REFERENCE_TOP_ROOM = 18
 const REFERENCE_TOP_DY = -26
+
+/** The figure the other rows are read against (US States' US average,
+ * ADR-0041): the chart's first row whatever the order, on a band, its
+ * name and value in bold and its mark in ink — and its value ruled down,
+ * dashed, through every row under it. It reads as a row does: its own
+ * interval, its own card. */
+export interface Overall {
+  row: EstimateRow
+  label: string
+}
 
 /** A window that is not fitted to the data: its edges, its ticks, and
  * fewer ticks on a phone. */
@@ -194,6 +202,7 @@ export function RankedBar({
   labelWidth,
   labelFontSize = 13.5,
   reference,
+  overall,
   axisTitle,
   fixedScale,
   axisEnds,
@@ -202,7 +211,6 @@ export function RankedBar({
   tipOf,
   flagOf,
   highlightOf,
-  pinnedOf,
   onSelectRow,
   rowName,
   tagOf,
@@ -228,8 +236,10 @@ export function RankedBar({
    * lets long measure names fit a phone column without the chart
    * shrinking or scrolling. */
   labelFontSize?: number
-  /** A reference figure to draw as a dashed rule (already plot-scaled). */
+  /** A reference figure to rule through a dot chart (already plot-scaled). */
   reference?: Reference
+  /** The figure the rows are read against: first, and ruled down. */
+  overall?: Overall
   /** A title for the value axis (fitted-window charts; absent = none). */
   axisTitle?: string
   /** A fixed window instead of a fitted one (correlations: −1 to 1). */
@@ -251,8 +261,6 @@ export function RankedBar({
   /** The row to pick out (the chosen country): a band behind it, label
    * and all, and its dot in ink. */
   highlightOf?: (row: EstimateRow) => boolean
-  /** A row whose hover card stays open (US States' Find a state). */
-  pinnedOf?: (row: EstimateRow) => boolean
   /** Rows are choices: each row, label or dot, is a button. */
   onSelectRow?: (row: EstimateRow) => void
   /** A row button's accessible name. */
@@ -263,7 +271,14 @@ export function RankedBar({
   const rowFocus = useRef<RowFocus>(newRowFocus())
   const container = usePlot(
     (available) => {
-      const entries = rankEntries(rows, meta, labelColumn, labelOf)
+      const lead: Entry | undefined = overall && {
+        row: overall.row,
+        label: overall.label,
+        value: plotValue(overall.row),
+        ci: plotCI(overall.row),
+      }
+      const ranked = rankEntries(rows, meta, labelColumn, labelOf)
+      const entries = lead ? [lead, ...ranked] : ranked
       // A row's label as drawn: with its tag, when it has one (the entry's
       // label stays the row's key and its tooltip's name).
       const drawnLabel = (entry: Entry) => {
@@ -272,7 +287,8 @@ export function RankedBar({
       }
       const tags = new Set(entries.flatMap((entry) => tagOf?.(entry.row) ?? []))
       const picked = (entry: Entry) => highlightOf?.(entry.row) === true
-      const hueOf = (entry: Entry) => (picked(entry) ? INK : colorOf ? colorOf(entry.row) : color)
+      const hueOf = (entry: Entry) =>
+        picked(entry) || entry === lead ? INK : colorOf ? colorOf(entry.row) : color
       // A thin row's mark is hollow: the paper inside a ring in its hue.
       const thinOf = (entry: Entry) => (flagOf ? flagOf(entry.row) : isThin(entry.row))
       const dot = dotStyle(hueOf, thinOf)
@@ -287,7 +303,7 @@ export function RankedBar({
         const t = (reference.value - domain[0]) / (domain[1] - domain[0])
         return t > 0.75 ? 'end' : t < 0.25 ? 'start' : 'middle'
       }
-      const referenceMarks = (domain: [number, number], dy = REFERENCE_TOP_DY) =>
+      const referenceMarks = (domain: [number, number]) =>
         reference
           ? [
               Plot.ruleX([reference.value], { stroke: INK, strokeDasharray: '3 3' }),
@@ -295,7 +311,7 @@ export function RankedBar({
                 x: (value: number) => value,
                 text: () => reference.label,
                 frameAnchor: 'top',
-                dy,
+                dy: REFERENCE_TOP_DY,
                 lineAnchor: 'bottom',
                 textAnchor: topAnchor(domain),
                 fill: INK,
@@ -305,6 +321,30 @@ export function RankedBar({
             ]
           : []
       const topRoom = reference ? REFERENCE_TOP_ROOM : 0
+      // The lead row's line runs from its own mark down through the rows under it —
+      // over bars, on a light edge, so it reads on their hue too.
+      const leadRule = (overBars = false) => {
+        if (!lead || lead.value === null || ranked.length === 0) return []
+        const line = {
+          x: 'value',
+          y1: 'label',
+          y2: () => ranked[ranked.length - 1]?.label,
+          insetTop: ROW_HEIGHT / 2,
+        }
+        return [
+          ...(overBars
+            ? [
+                Plot.ruleX([lead], {
+                  ...line,
+                  stroke: SURFACE,
+                  strokeWidth: 3.5,
+                  strokeOpacity: 0.7,
+                }),
+              ]
+            : []),
+          Plot.ruleX([lead], { ...line, stroke: INK, strokeWidth: 1.25, strokeDasharray: '4 3' }),
+        ]
+      }
       const domain = entries.map((entry) => entry.label)
       const valid = entries.filter((entry) => entry.value !== null)
       const isShare = responseMeta.stat === 'proportion' || responseMeta.stat === 'distribution'
@@ -415,7 +455,7 @@ export function RankedBar({
         muteTags(plot, tags)
         return interactive
           ? withRowButtons(plot, entries, tip, onSelectRow, rowFocus.current, rowName)
-          : readRows(plot, entries, tip, lo, rowFocus.current, nameOf, pinnedOf)
+          : readRows(plot, entries, tip, lo, rowFocus.current, nameOf)
       }
 
       // The label gutter: fitted to the longest label (capped, wrapping
@@ -436,7 +476,8 @@ export function RankedBar({
       // Never shorter than four rows: the top ticks clear the first row
       // and a zero rule is never a stub. Two-line labels need taller rows.
       const rowHeight = wrapped ? 38 : ROW_HEIGHT
-      const height = 44 + Math.max(entries.length, MIN_ROWS) * rowHeight
+      // (One row's more room where a lead row sits over the others.)
+      const height = 44 + Math.max(entries.length + (lead ? 1 : 0), MIN_ROWS) * rowHeight
       const yAxis = Plot.axisY({
         tickSize: 0,
         label: null,
@@ -453,6 +494,31 @@ export function RankedBar({
               }
             : {}),
       })
+
+      // The band behind a picked row or the lead's: label, mark and value.
+      const band = (data: Entry[], [from, to]: [number, number]) =>
+        Plot.barX(data, {
+          y: 'label',
+          x1: from,
+          x2: to,
+          fill: HIGHLIGHT,
+          insetLeft: -(marginLeft - 2),
+          insetRight: -(marginRight - 2),
+        })
+      // Each row's value at the right, the lead's in bold.
+      const values = (x: number) =>
+        [ranked, lead ? [lead] : []].map((data, index) =>
+          Plot.text(data, {
+            y: 'label',
+            x,
+            text: valueOf,
+            dx: 16,
+            textAnchor: 'start',
+            fill: INK,
+            fontSize: valueFontSize,
+            fontWeight: index === 0 ? 500 : 600,
+          }),
+        )
 
       if (!isShare) {
         // Location stats on a bounded scale: dot + CI on a fitted window
@@ -507,14 +573,10 @@ export function RankedBar({
           },
           y: { domain },
           marks: [
-            Plot.barX(entries.filter(picked), {
-              y: 'label',
-              x1: lo,
-              x2: hi,
-              fill: HIGHLIGHT,
-              insetLeft: -(marginLeft - 2),
-              insetRight: -(marginRight - 2),
-            }),
+            band(
+              entries.filter((entry) => picked(entry) || entry === lead),
+              [lo, hi],
+            ),
             // Country labels at 13.5 in ink (§6); the value axis stays 11px.
             yAxis,
             Plot.ruleY(
@@ -523,57 +585,41 @@ export function RankedBar({
                 y: 'label',
                 x1: (entry: Entry) => entry.ci?.[0],
                 x2: (entry: Entry) => entry.ci?.[1],
-                stroke: intervalColor(color),
+                stroke: lead
+                  ? (entry: Entry) => (entry === lead ? NEUTRAL_MARK : intervalColor(color))
+                  : intervalColor(color),
                 strokeWidth: INTERVAL_WIDTH,
                 clip: true,
               },
             ),
             ...(zeroRule ? [Plot.ruleX([0], { stroke: INK })] : []),
+            ...leadRule(),
             Plot.dot(valid, {
               y: 'label',
               x: 'value',
               ...dot,
             }),
-            Plot.text(entries, {
-              y: 'label',
-              x: hi,
-              text: valueOf,
-              dx: 16,
-              textAnchor: 'start',
-              fill: INK,
-              fontSize: valueFontSize,
-              fontWeight: 500,
-            }),
+            ...values(hi),
             ...ends.marks,
-            ...pinnedTip(
-              entries,
-              tip,
-              pinnedOf,
-              scale.domain,
-              { width, marginLeft, marginRight },
-              narrow,
-            ),
             ...referenceMarks(scale.domain),
           ],
         })
+        boldLabel(plot, lead?.label)
         emphasizeTurns(plot)
         muteTags(plot, tags)
         return interactive
           ? withRowButtons(plot, entries, tip, onSelectRow, rowFocus.current, rowName)
-          : readRows(plot, entries, tip, lo, rowFocus.current, nameOf, pinnedOf)
+          : readRows(plot, entries, tip, lo, rowFocus.current, nameOf)
       }
 
       // Shares: zero-based bars (a length encoding needs its baseline).
-      const xMax = Math.max(
-        10,
-        ...valid.map((entry) => (entry.ci?.[1] ?? entry.value ?? 0) * 1.05),
-        (reference?.value ?? 0) * 1.05,
-      )
+      const barHue = (entry: Entry) => (entry === lead ? NEUTRAL_MARK : color)
+      const xMax = Math.max(10, ...valid.map((entry) => (entry.ci?.[1] ?? entry.value ?? 0) * 1.05))
       // The axis on top, as the dot plots carry it (G16): read with the
       // first rows, not under the last of twenty-three.
       const plot = Plot.plot({
-        height: height - 44 + 34 + 8 + topRoom,
-        marginTop: 34 + topRoom,
+        height: height - 44 + 34 + 8,
+        marginTop: 34,
         marginBottom: 8,
         width,
         marginLeft,
@@ -588,17 +634,19 @@ export function RankedBar({
         },
         y: { domain },
         marks: [
+          ...(lead ? [band([lead], [0, xMax])] : []),
           yAxis,
           Plot.barX(valid, {
             y: 'label',
             x: 'value',
-            fill: (entry: Entry) => (thinOf(entry) ? SURFACE : color),
-            stroke: (entry: Entry) => (thinOf(entry) ? color : 'none'),
+            fill: (entry: Entry) => (thinOf(entry) ? SURFACE : barHue(entry)),
+            stroke: (entry: Entry) => (thinOf(entry) ? barHue(entry) : 'none'),
             strokeWidth: 1.5,
             rx2: BAR_RADIUS,
             insetTop: 3,
             insetBottom: 3,
           }),
+          ...leadRule(true),
           // The whisker over a bar: a thin ink rule with end caps, so it
           // reads on the bar's own hue.
           ...whiskerOverBars(
@@ -609,28 +657,11 @@ export function RankedBar({
               x2: (entry: Entry) => entry.ci?.[1],
             },
           ),
-          Plot.text(entries, {
-            y: 'label',
-            x: xMax,
-            text: valueOf,
-            dx: 16,
-            textAnchor: 'start',
-            fill: INK,
-            fontSize: valueFontSize,
-            fontWeight: 500,
-          }),
-          ...pinnedTip(
-            entries,
-            tip,
-            pinnedOf,
-            [0, xMax],
-            { width, marginLeft, marginRight },
-            narrow,
-          ),
-          ...referenceMarks([0, xMax]),
+          ...values(xMax),
         ],
       })
-      return readRows(plot, entries, tip, 0, rowFocus.current, nameOf, pinnedOf)
+      boldLabel(plot, lead?.label)
+      return readRows(plot, entries, tip, 0, rowFocus.current, nameOf)
     },
     [
       rows,
@@ -646,6 +677,7 @@ export function RankedBar({
       labelWidth,
       labelFontSize,
       reference,
+      overall,
       axisTitle,
       fixedScale,
       axisEnds,
@@ -654,7 +686,6 @@ export function RankedBar({
       tipOf,
       flagOf,
       highlightOf,
-      pinnedOf,
       onSelectRow,
       rowName,
       tagOf,
@@ -664,46 +695,13 @@ export function RankedBar({
   return <div ref={container} />
 }
 
-/** A hover card that stays open on its row (no pointer needed), until
- * the row is no longer pinned. */
-function pinnedTip(
-  entries: Entry[],
-  tip: (entry: Entry) => string,
-  pinnedOf: ((row: EstimateRow) => boolean) | undefined,
-  domain: [number, number],
-  frame: { width: number; marginLeft: number; marginRight: number },
-  narrow: boolean,
-) {
-  if (!pinnedOf) return []
-  const pinned = entries.filter((entry) => pinnedOf(entry.row))
-  if (pinned.length === 0) return []
-  const [lo, hi] = domain
-  const inner = frame.width - frame.marginLeft - frame.marginRight
-  // The card opens toward the side with room for it, so it stays inside
-  // the chart (G5): beside its mark on a wide chart, under it on a phone,
-  // centred when neither side has room. Its width is estimated from its
-  // longest line at the card's 13px.
-  const anchor = (entry: Entry) => {
-    const lines = tip(entry).split('\n')
-    const card = Math.max(...lines.map((line) => line.length)) * 7.2 + 28
-    const x = frame.marginLeft + (((entry.value ?? lo) - lo) / (hi - lo || 1)) * inner
-    const [toRight, toLeft, centred] = narrow
-      ? (['top-left', 'top-right', 'top'] as const)
-      : (['left', 'right', 'top'] as const)
-    if (frame.width - x >= card) return toRight
-    if (x >= card) return toLeft
-    return centred
+/** The lead row's name, set in bold where the axis draws it (an SVG
+ * attribute, so the PNG export carries it). */
+function boldLabel(plot: Element, label: string | undefined): void {
+  if (label === undefined) return
+  for (const text of plot.querySelectorAll('g[aria-label="y-axis tick label"] text')) {
+    if (text.textContent === label) text.setAttribute('font-weight', '600')
   }
-  return pinned.map((entry) =>
-    Plot.tip([entry], {
-      y: 'label',
-      x: (row: Entry) => row.value ?? lo,
-      title: tip,
-      ...TIP_OPTIONS,
-      anchor: anchor(entry),
-      ariaDescription: PINNED_TIP,
-    }),
-  )
 }
 
 /** The words a signed reading turns on: set apart wherever the page
@@ -887,7 +885,6 @@ function readRows(
   fallback: number,
   focus: RowFocus,
   nameOf: (entry: Entry) => string,
-  pinnedOf?: (row: EstimateRow) => boolean,
 ): HTMLElement {
   return withReadableRows(
     plot,
@@ -898,6 +895,5 @@ function readRows(
       geometry: plotRow(plot, entry.label, entry.value ?? fallback),
     })),
     focus,
-    entries.find((entry) => pinnedOf?.(entry.row))?.label ?? null,
   )
 }

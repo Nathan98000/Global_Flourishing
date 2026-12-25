@@ -371,7 +371,7 @@ test('6 — with the API blocked at the network level, the Atlas, Change and US 
   await page.goto('/states?outcome=HAPPY')
   const states = page.getByRole('group', { name: /Happiness by US state/ })
   await expect(states.getByRole('listitem')).not.toHaveCount(0)
-  await expect(page.locator('[data-benchmark]')).toContainText(/United States overall\s*\d/)
+  await expect(states.getByRole('listitem').first()).toHaveAccessibleName(/^US average, \d/)
   await page.getByText('Median', { exact: true }).click()
   await expect(page).toHaveURL(/stat=quantile/)
   await expect(page.getByRole('button', { name: 'Sort: Median, highest first' })).toBeVisible()
@@ -600,7 +600,7 @@ test('8 — What Matters with a combined-midyear country: one view at a time —
   expect(await page.locator('main').innerText()).not.toMatch(JARGON)
 })
 
-test('9 — US States: opens on the chart beside one US figure, finds a state, and the map loads its own topology chunk', async ({
+test('9 — US States: every state under the US average and its line, short cards, and the states to show are chosen', async ({
   page,
 }) => {
   await serviceUp(page)
@@ -616,24 +616,34 @@ test('9 — US States: opens on the chart beside one US figure, finds a state, a
   })
   await page.goto('/states?outcome=HAPPY')
   await expect(caption(page).getByText('Happiness', { exact: true })).toBeVisible()
-  // The chart by default (ADR-0030): each state's interval; one line under
-  // the question says what is drawn and when (ADR-0040).
+  // One chart (ADR-0041), no map to switch to: the US average is its first
+  // row, ruled down through the states.
   const chart = page.getByRole('group', { name: /Happiness by US state/ })
   await expect(chart).toBeVisible()
-  await expect(page.getByRole('group', { name: 'View' }).getByLabel('Chart')).toBeChecked()
-  await expect(caption(page).getByText('Mean score, 0–10 · 2024', { exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'View' })).toHaveCount(0)
+  const rows = chart.getByRole('listitem')
+  await expect(rows.first()).toHaveAccessibleName(/^US average, \d\.\d\d/)
+  await expect(rows).toHaveCount(3)
+  const rule = chart.locator('[stroke-dasharray="4 3"]')
+  await expect(rule).toBeAttached()
+  const ruleBox = (await rule.boundingBox())!
+  const lastRow = (await rows.last().boundingBox())!
+  expect(ruleBox.y + ruleBox.height).toBeGreaterThan(lastRow.y + lastRow.height / 2)
+  // The range, the year and the statistic are said once, elsewhere.
+  await expect(caption(page).getByText(/0–10|2024/)).toHaveCount(0)
   // 2024 alone (ADR-0040): no Year to choose.
   await expect(page.getByRole('group', { name: 'Year' })).toHaveCount(0)
-  // One US figure (F14), its CI and n in a strip over the chart and on
-  // the chart's line; why the Atlas's differs, one press away.
-  const strip = page.locator('[data-benchmark]')
-  await expect(strip).toContainText(
-    /United States overall\s*[\d.]+\s*95% CI: \[.+\] · based on [\d,]+ people/,
-  )
-  await expect(page.getByText(/US overall \(state weights\)/)).toHaveCount(0)
-  const note = strip.getByText(/for the country as a whole: .* Based on [\d,]+ people\./)
+  // A card is the value, its CI and N — the US's own row like the others'.
+  await rows.first().focus()
+  const card = chart.getByRole('tooltip')
+  await expect(card).toContainText(/US average/)
+  await expect(card).toContainText(/95% CI: \[.+\]/)
+  await expect(card).toContainText(/N = [\d,]+/)
+  await expect(card).not.toContainText(/scale|Based on/)
+  // Why the Atlas's US figure differs: one sentence, one press away.
+  const note = page.getByText(/^The Atlas weights answers to match the whole country; /)
   await expect(note).toBeHidden()
-  await strip.getByRole('button', { name: /^Why the Atlas says / }).click()
+  await page.getByRole('button', { name: /^Why the Atlas says .+ for the US$/ }).click()
   await expect(note).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(note).toBeHidden()
@@ -641,80 +651,36 @@ test('9 — US States: opens on the chart beside one US figure, finds a state, a
   await expect(page.getByRole('cell')).toHaveCount(0)
   // No line under the chart (ADR-0024).
   await expect(page.getByText(/weighted so each/)).toHaveCount(0)
-  // No box to adjust the states by: it moved none of them (ADR-0034).
-  await expect(page.getByRole('checkbox')).toHaveCount(0)
-  // The US figure's label sits above the chart, clear of every row,
-  // value and tick.
-  const LABEL = 'United States overall'
-  const box = await chart.locator('svg text', { hasText: LABEL }).boundingBox()
-  expect(box).not.toBeNull()
-  const overlaps: string[] = []
-  for (const other of await chart.locator('svg text, svg circle, svg rect').all()) {
-    const text = (await other.textContent()) ?? ''
-    const area = await other.boundingBox()
-    if (text === LABEL || !box || !area) continue
-    const clear =
-      area.x + area.width <= box.x ||
-      area.x >= box.x + box.width ||
-      area.y + area.height <= box.y ||
-      area.y >= box.y + box.height
-    if (!clear) overlaps.push(text || 'a mark')
-  }
-  expect(overlaps).toEqual([])
-  // Find a state (F1): its row picked out, its card held open — the URL
-  // unchanged.
-  const find = page.getByLabel('Find a state')
-  const someState = (await find.locator('option').nth(1).textContent()) ?? ''
-  await find.selectOption({ index: 1 })
-  await expect(chart.locator('g[aria-label="tip"]', { hasText: someState })).toBeVisible()
-  await expect(page).toHaveURL(/\/states\?outcome=HAPPY$/)
-  // The map, one click away: its own topology arrives as a lazy asset,
-  // never in the initial route; the found state outlined, its card open.
-  await page.getByRole('group', { name: 'View' }).getByText('Map', { exact: true }).click()
-  await expect(page).toHaveURL(/outcome=HAPPY&view=map$/)
-  const map = page.getByRole('img', { name: /Happiness by US state/ })
-  await expect(map.locator('svg path').first()).toBeVisible()
-  await expect(page.getByText('no estimate', { exact: true })).toBeVisible()
-  await expect(
-    page.getByText(/Smaller states rest on fewer people — the chart shows each state’s 95% CI/),
-  ).toBeVisible()
-  await expect(map.locator('g[aria-label="tip"]', { hasText: someState })).toBeVisible()
-  await expect(map.locator('[stroke="var(--ink)"]').first()).toBeAttached()
+  // Which states: chosen as the home page's countries are, kept in the URL.
+  await page.locator('summary', { hasText: 'All states' }).click()
+  await page.getByText('Choose states', { exact: true }).click()
+  const boxes = page.getByRole('list', { name: 'Choose states' }).getByRole('checkbox')
+  await expect(boxes).toHaveCount(2)
+  await page.getByRole('checkbox', { name: 'Texas' }).check()
+  await expect(page).toHaveURL(/\/states\?outcome=HAPPY&states=TX$/)
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toHaveAccessibleName(/^US average, /)
+  await expect(rows.nth(1)).toHaveAccessibleName(/^Texas, /)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('summary', { hasText: '1 state' })).toBeFocused()
 
-  // On a phone the found state's card stays inside the page (G5).
+  // An old link to the map opens the chart, and says nothing of it.
+  await page.goto('/states?outcome=HAPPY&view=map')
+  await expect(rows).toHaveCount(3)
+  await expect(page.getByText(/This link asked for something/)).toHaveCount(0)
+
+  // On a phone the states are chosen in the options sheet.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/states?outcome=HAPPY')
+  await expect(rows).toHaveCount(3)
   await page.getByRole('button', { name: 'Options' }).click()
   const sheet = page.getByRole('dialog', { name: 'Chart options' })
-  const lastState =
-    (await sheet.getByLabel('Find a state').locator('option').last().textContent()) ?? ''
-  await sheet.getByLabel('Find a state').selectOption({ label: lastState })
-  await sheet.getByRole('button', { name: 'Done' }).click()
-  const card = page
-    .getByRole('group', { name: /Happiness by US state/ })
-    .locator('g[aria-label="tip"]', { hasText: lastState })
-  await expect(card).toBeVisible()
-  const cardBox = (await card.boundingBox())!
-  expect(cardBox.x).toBeGreaterThanOrEqual(0)
-  expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(390)
-
-  // With reduced motion, the page moves at once — once the sheet has
-  // closed, never under it (H4): the found state's row is on the screen.
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/states?outcome=HAPPY')
-  await page.getByRole('button', { name: 'Options' }).click()
-  await sheet.getByLabel('Find a state').selectOption({ label: lastState })
+  await sheet.getByText('Choose states', { exact: true }).click()
+  await sheet.getByRole('checkbox', { name: 'New York' }).check()
   await sheet.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('button', { name: 'Options' })).toBeFocused()
-  const row = page
-    .getByRole('group', { name: /Happiness by US state/ })
-    .getByRole('listitem', { name: new RegExp(`^${lastState}, `) })
-  await expect
-    .poll(async () => {
-      const rowBox = await row.boundingBox()
-      return rowBox !== null && rowBox.y >= 0 && rowBox.y + rowBox.height <= 844
-    })
-    .toBe(true)
+  await expect(rows).toHaveCount(2)
+  await expect(page.getByText('Mean · 1 state · highest first', { exact: true })).toBeVisible()
 })
 
 /** A fixture by name, or a 404 the page will show — never a silent stand-in. */
@@ -1517,7 +1483,7 @@ test('13 — a phone: the chart on the first screen; pick a question, reverse th
   ).toBeChecked()
 })
 
-test('14 — a keyboard reads a chart row by row: one tab stop, ↑ ↓ Home End, each row’s card with its 95% CI and n; Find a state’s row first', async ({
+test('14 — a keyboard reads a chart row by row: one tab stop, ↑ ↓ Home End, each row’s card with its 95% CI and n; US States’ US average first', async ({
   page,
 }) => {
   // The live service up, as a visitor would have it.
@@ -1581,27 +1547,17 @@ test('14 — a keyboard reads a chart row by row: one tab stop, ↑ ↓ Home End
   await expect(rows.nth(1)).toBeFocused()
   await expect(card).toContainText(await name(1))
 
-  // US States: a found state holds the tab stop, and its pinned card
-  // steps aside while the row's own card is open.
+  // US States: the US average is the chart's first row and its tab stop.
   await page.goto('/states?outcome=HAPPY')
   const states = page.getByRole('group', { name: /Happiness by US state/ })
   await expect(states.getByRole('listitem').first()).toBeAttached()
-  const find = page.getByLabel('Find a state')
-  const someState = (await find.locator('option').nth(2).textContent()) ?? ''
-  await find.selectOption({ label: someState })
-  const pinned = states.locator('g[aria-label="tip"]', { hasText: someState })
-  await expect(pinned).toBeVisible()
   await page.getByRole('button', { name: 'Sort: Mean, highest first' }).focus()
   await page.keyboard.press('Tab')
-  await expect(
-    states.getByRole('listitem', { name: new RegExp(`^${someState}, \\d`) }),
-  ).toBeFocused()
-  await expect(states.getByRole('tooltip')).toContainText(someState)
-  await expect(pinned).toBeHidden()
-  // (Two states in the fixtures' 2024, this one the lower: up, not down.)
-  await page.keyboard.press('ArrowUp')
-  await expect(pinned).toBeVisible()
-  await expect(states.getByRole('tooltip')).not.toContainText(someState)
+  await expect(states.getByRole('listitem', { name: /^US average, \d/ })).toBeFocused()
+  await expect(states.getByRole('tooltip')).toContainText('US average')
+  await page.keyboard.press('ArrowDown')
+  await expect(states.getByRole('listitem').nth(1)).toBeFocused()
+  await expect(states.getByRole('tooltip')).not.toContainText('US average')
 
   // Change reads the same way (H2, ADR-0033): each country named with its
   // change, its card on focus.

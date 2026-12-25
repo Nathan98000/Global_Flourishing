@@ -24,15 +24,22 @@ export function scaleSubtitle(
 }
 
 /** " (0 = Not true of you at all, 10 = Completely true of you)" from an
- * item's value labels — lowest and highest valid code — or '' when
- * either end is unlabelled. */
+ * item's value labels, or '' when either end is unlabelled. */
 export function endpointsClause(detail: VariableDetail | undefined): string {
+  const words = scaleEndpoints(detail)
+  return words ? ` (${words})` : ''
+}
+
+/** "0 = Not true of you at all, 10 = Completely true of you": an item's
+ * value labels at its lowest and highest valid code; undefined when
+ * either end is unlabelled. */
+export function scaleEndpoints(detail: VariableDetail | undefined): string | undefined {
   const levels = outcomeLevels(detail)
   const low = levels[0]
   const high = levels[levels.length - 1]
-  if (!low || !high || low === high) return ''
-  if (!low.label.trim() || !high.label.trim()) return ''
-  return ` (${low.value} = ${low.label}, ${high.value} = ${high.label})`
+  if (!low || !high || low === high) return undefined
+  if (!low.label.trim() || !high.label.trim()) return undefined
+  return `${low.value} = ${low.label}, ${high.value} = ${high.label}`
 }
 
 /** What a page calls a question in its keys, axis titles and pickers

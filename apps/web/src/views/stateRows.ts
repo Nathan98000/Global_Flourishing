@@ -8,6 +8,9 @@ import { plotValue } from '../charts/theme'
 /** The United States' code in the release's countries table. */
 export const US_COUNTRY_CODE = 22
 
+/** The whole country's code in the CSV's `state` column, no state's own. */
+export const US_CODE = 'US'
+
 /** States by value in the order the chart and the CSV share, ties in
  * name order (the server's label for the code; the code itself when no
  * labeller is given). */

@@ -6,7 +6,7 @@ import { formatEstimate } from '../format'
 import { groupValueLabel } from '../labels'
 
 /** The last words of a chart no keyboard reads row by row yet (the What
- * Matters grids, Compare two's grid, a distribution, the map): where its
+ * Matters grids, Compare two's grid, a distribution): where its
  * numbers are (owner decision 1, 22 Oct 2026) — in the chart node's
  * label, never a line under the chart (ADR-0024). */
 export const CSV_SENTENCE = 'Every number, with its 95% CI and n, is in the CSV (Download).'

@@ -6,8 +6,8 @@ import { afterEach } from 'vitest'
 // globals: false, so register it explicitly.
 afterEach(() => cleanup())
 
-// jsdom lays out no SVG: a pinned Plot tip (US States' Find a state)
-// measures its box after render, so the box is empty, not a crash.
+// jsdom lays out no SVG: Plot measures a tip's box after render, so the
+// box is empty, not a crash.
 if (typeof SVGElement !== 'undefined' && !('getBBox' in SVGElement.prototype)) {
   Object.defineProperty(SVGElement.prototype, 'getBBox', {
     configurable: true,

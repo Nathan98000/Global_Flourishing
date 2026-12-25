@@ -144,17 +144,21 @@ const parseIntCode = (value: unknown): number | undefined => {
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined
 }
 
-/** `countries=1,22` (or repeated) → sorted unique positive ints. Takes
- * the raw value itself (string or array), never the raw object. */
-function parseCountries(value: unknown): number[] | undefined {
+/** The pieces of a comma-separated param, repeated or not. */
+function listPieces(value: unknown): string[] {
   const values = value === undefined ? [] : Array.isArray(value) ? value : [value]
-  const pieces = values.flatMap((entry) =>
+  return values.flatMap((entry) =>
     String(entry)
       .split(',')
       .map((piece) => piece.trim())
       .filter(Boolean),
   )
-  const codes = pieces.map(Number)
+}
+
+/** `countries=1,22` (or repeated) → sorted unique positive ints. Takes
+ * the raw value itself (string or array), never the raw object. */
+function parseCountries(value: unknown): number[] | undefined {
+  const codes = listPieces(value).map(Number)
   if (codes.some((code) => !Number.isInteger(code) || code <= 0)) return undefined
   return [...new Set(codes)].sort((a, b) => a - b)
 }
@@ -619,24 +623,30 @@ export interface StatesSearch {
   outcome: string
   topic?: string
   stat?: Stat
-  view: 'map' | 'bars'
   /** Always by value (an old link's `name` reads so too, ADR-0029). */
   sort: 'estimate'
   dir?: SortDir
+  /** The states shown, by their two letters; none = all (ADR-0041). */
+  states: string[]
   level?: number
   invalid?: string[]
   invalidRaw?: RawParams
 }
 
-/** US States opens on the Chart — each state's interval beside the US
- * figure — with the Map one click away (F1, ADR-0030): a `view=map` link
- * keeps the map; a link without `view` now shows the chart. An old
- * link's `adj` (the retired adjusted-weights box) is ignored, with no
- * notice: it shows the same states' numbers (ADR-0034). */
+/** US States is one chart. What an old link asks beyond it is ignored,
+ * with no notice, as the same states' numbers show: `view` (the map went
+ * in ADR-0041) and `adj` (the retired adjusted-weights box, ADR-0034). */
 export const STATES_DEFAULTS = {
   outcome: 'sfi',
-  view: 'bars' as const,
   sort: 'estimate' as const,
+  states: [] as string[],
+}
+
+/** `states=NY,TX` (or repeated) → sorted unique two-letter codes. Takes
+ * the raw value itself (string or array), never the raw object. */
+function parseStateCodes(value: unknown): string[] | undefined {
+  const codes = listPieces(value).map((piece) => piece.toUpperCase())
+  return codes.every((code) => /^[A-Z]{2}$/.test(code)) ? [...new Set(codes)].sort() : undefined
 }
 
 export function parseStatesSearch(raw: Raw): StatesSearch {
@@ -647,11 +657,11 @@ export function parseStatesSearch(raw: Raw): StatesSearch {
     outcome: collect.take('outcome', raw, parseName, STATES_DEFAULTS.outcome),
     topic: collect.take('topic', raw, parseName, undefined),
     stat: collect.take('stat', raw, parseStat, undefined),
-    view: collect.take('view', raw, parseEnum('map', 'bars'), STATES_DEFAULTS.view),
     sort: collect.take('sort', raw, parseOrder('estimate', 'estimate'), STATES_DEFAULTS.sort),
     dir: askedByName(raw, 'sort')
       ? undefined
       : collect.take('dir', raw, parseEnum('asc', 'desc'), undefined),
+    states: collect.take('states', raw, parseStateCodes, STATES_DEFAULTS.states, true),
     level: collect.take('level', raw, parseIntCode, undefined),
   }
   return collect.finish(search)
@@ -663,9 +673,9 @@ export function statesSearchParams(search: Partial<StatesSearch>): Record<string
       outcome: search.outcome === STATES_DEFAULTS.outcome ? undefined : search.outcome,
       topic: search.topic,
       stat: search.stat,
-      view: search.view === STATES_DEFAULTS.view ? undefined : search.view,
       sort: search.sort === STATES_DEFAULTS.sort ? undefined : search.sort,
       dir: search.dir === DEFAULT_DIR ? undefined : search.dir,
+      states: search.states?.length ? search.states.join(',') : undefined,
       level: search.level,
     },
     search.invalidRaw,

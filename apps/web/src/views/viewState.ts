@@ -5,13 +5,18 @@
 
 import type { EstimateRow } from '../api/types'
 import { listWords } from '../charts/summary'
+import { COUNTRY_WORDS, STATE_WORDS, placesPhrase } from '../components/controls/placeWords'
 import { lowerFirst } from '../labels'
 import type { SortDir } from '../sortRows'
 
 /** The Countries control's state: "all countries", "3 countries". */
 export function countriesPhrase(chosen: number, total: number): string {
-  if (chosen === 0 || chosen === total) return 'all countries'
-  return `${chosen} ${chosen === 1 ? 'country' : 'countries'}`
+  return placesPhrase(COUNTRY_WORDS, chosen, total)
+}
+
+/** The States control's (ADR-0041): "all states", "3 states". */
+export function statesPhrase(chosen: number, total: number): string {
+  return placesPhrase(STATE_WORDS, chosen, total)
 }
 
 /** The order's state: "highest first" or "lowest first". */
@@ -67,13 +72,14 @@ export function updatedLine(title: string, subtitle: string, ...counts: string[]
   return `Updated: ${title}${state}. ${counts.join(', ')}.`
 }
 
-/** The chosen countries gave no answers to the question (H14): said in
- * place of the chart — "Indonesia has no answers to this question". */
-export function noAnswersLine(countries: readonly string[]): string {
-  return `${listWords(countries)} ${countries.length === 1 ? 'has' : 'have'} no answers to this question`
+/** The chosen countries (or states) gave no answers to the question
+ * (H14): said in place of the chart — "Indonesia has no answers to this
+ * question". */
+export function noAnswersLine(places: readonly string[]): string {
+  return `${listWords(places)} ${places.length === 1 ? 'has' : 'have'} no answers to this question`
 }
 
-/** Whether the chosen countries' rows hold no answer at all. */
-export function noAnswers(chosen: readonly number[], rows: readonly EstimateRow[]): boolean {
+/** Whether the chosen places' rows hold no answer at all. */
+export function noAnswers(chosen: readonly unknown[], rows: readonly EstimateRow[]): boolean {
   return chosen.length > 0 && !rows.some((row) => row.estimate !== null)
 }

@@ -147,7 +147,7 @@ A 60-line prototype (blank → NaN, sentinel codes → NaN, mean of the 12 SFI i
 | **Compare** | 2–5 countries or segments across the six SFI domains (dumbbell / radar) and any chosen items (retired in September 2026 — ADR-0017: a single-country split is what Segments does). | 5 |
 | **Change** | Wave 1 → Wave 2 for the same respondents using `L2` weights: mean change with CI, histogram of individual change, transition matrix for categorical items, retention shown prominently. | 5 |
 | **What Matters** | The midyear importance items across all countries: what people rank highest (money vs relationships vs meaning), how that varies by age and country, and how stated priorities relate to Wave 2 flourishing (e.g. valuing money over relationships × life satisfaction), using `L_1M` / `L_1M2` weights. Also social media time × mental health and food insecurity × financial-domain scores. | 5 |
-| **US States** | State choropleth with state weights, state-vs-national comparisons. 2024 only since December 2026 (ADR-0040); before that, annual and midyear items. | 5 |
+| **US States** | Every state, or the ones chosen, ranked with state weights under the US average. 2024 only since December 2026 (ADR-0040); before that, annual and midyear items. The state map was dropped then too (ADR-0041). | 5 |
 | **Correlates** | "What travels with X?": ranked weighted associations between an outcome and every other item, per country heatmap; adjusted associations with controls. | 6 |
 | **Methods** | Plain-language explanation of weights, CIs, suppression, and the difference between association and cause; links to the study papers. | 4, updated 6 |
 
@@ -236,7 +236,7 @@ Implementation notes: DuckDB in-process, read-only, file baked into the containe
 ### 5.5 Front end (React 18, TypeScript, Vite)
 
 - **State:** TanStack Router with typed search params so every view is URL-addressable; TanStack Query for data with the static tier as the first source and the API as fallback.
-- **Charts:** Observable Plot for standard marks (bars, dots with CI, small multiples, heatmaps) and D3-geo for the world/US maps with Natural Earth and US Census TopoJSON; PNG export via canvas.
+- **Charts:** Observable Plot for standard marks (bars, dots with CI, small multiples, heatmaps) (the world and US maps planned here were dropped — ADR-0016, ADR-0041); PNG export via canvas.
 - **UI:** a small design-token system (six fixed domain hues, semantic colours for suppression/flags), CSS modules or Tailwind, Radix primitives for accessible selects/dialogs, dark mode.
 - **Quality:** Vitest + Testing Library for components and hooks; Playwright for the six critical journeys; Storybook for chart components; Lighthouse CI budget (performance ≥ 90, a11y ≥ 95); bundle budget 250 kB gzipped for the initial route.
 - **Hosting:** Cloudflare Pages (unlimited free bandwidth) with the precomputed aggregates deployed alongside as static assets.

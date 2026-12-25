@@ -360,25 +360,18 @@ describe('RankedBar', () => {
     expect(readableRowName('Indonesia', '8.10', false)).toBe('Indonesia, 8.10')
   })
 
-  test('the tab stop starts at a found row, its pinned card steps aside, and a rebuild keeps the reader', async () => {
+  test('a rebuild keeps the reader: the same row has the tab stop, focus and its card', async () => {
     const props = {
       meta: metaWithHK,
       responseMeta: testResponseMeta(),
       variable: happyVariable,
       color: 'var(--sfi-happiness)',
-      pinnedOf: (row: (typeof rows)[number]) => row.group['country_code'] === 1,
     }
-    const { container, rerender } = render(<RankedBar rows={rows} {...props} />)
+    const { rerender } = render(<RankedBar rows={rows} {...props} />)
     const items = () => screen.getAllByRole('listitem')
-    expect(items().map((item) => item.tabIndex)).toEqual([-1, 0, -1])
-    const pinned = () =>
-      container.querySelector('g[aria-description="pinned tip"]') as SVGElement | null
-    expect(pinned()?.textContent).toContain('6.90')
-    const found = items()[1] as HTMLElement
-    act(() => found.focus())
-    expect(pinned()?.style.visibility).toBe('hidden')
-    fireEvent.keyDown(found, { key: 'ArrowDown' })
-    expect(pinned()?.style.visibility).toBe('')
+    expect(items().map((item) => item.tabIndex)).toEqual([0, -1, -1])
+    act(() => (items()[0] as HTMLElement).focus())
+    fireEvent.keyDown(items()[0] as HTMLElement, { key: 'End' })
     // A new render rebuilds the chart under the reader: the same row
     // keeps the tab stop and takes focus back, card and all.
     const before = items()[2]

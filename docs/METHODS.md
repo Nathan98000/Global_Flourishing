@@ -42,8 +42,8 @@ see [Verified against R](#verified-against-r) below).
   Page Down and Page Up from one country to the next): each row is named
   with its value, and the row in focus shows its card. Compare several's
   cells and Find related's rows are buttons. For the rest — What
-  Matters' grids, Compare two's grid, the distributions and the map —
-  the CSV holds every number with its 95% CI and n.
+  Matters' grids, Compare two's grid and the distributions — the CSV
+  holds every number with its 95% CI and n.
 - **Distribution**, for a question with answer options ("A lot / Some /
   Not very much / Not at all"), shows every answer's share as one bar
   per country, the deeper shades for more of what the question names;

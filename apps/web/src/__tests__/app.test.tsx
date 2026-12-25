@@ -1235,10 +1235,10 @@ test('the Phase 5 routes exist, parse their URL state and say what they are', as
     cleanup()
   }
   // Bad params degrade with the notice, never a crash.
-  await renderAt('/states?view=globe')
+  await renderAt('/states?dir=sideways')
   expect(await screen.findByText(/This link asked for something/)).toHaveAttribute(
     'data-params',
-    'view',
+    'dir',
   )
 })
 

@@ -388,7 +388,8 @@ describe('states search (Phase 5)', () => {
     const search = parseStatesSearch({})
     expect(search.outcome).toBe('sfi')
     expect('wave' in search).toBe(false)
-    expect(search.view).toBe('bars')
+    expect(search.states).toEqual([])
+    expect('view' in search).toBe(false)
     expect(stringifySearch(statesSearchParams(search))).toBe('')
     expect(statesRequest(search, sfiVariable)).toEqual({
       outcome: 'sfi',
@@ -407,11 +408,10 @@ describe('states search (Phase 5)', () => {
   })
 
   test("an old link's adj=true opens the same page without it, and no notice (ADR-0034)", () => {
-    const search = parseStatesSearch(parseSearchString('?wave=Y2&adj=true&view=map'))
-    expect(search).toMatchObject({ view: 'map', invalid: undefined })
+    const search = parseStatesSearch(parseSearchString('?wave=Y2&adj=true'))
+    expect(search.invalid).toBeUndefined()
     expect(search).not.toHaveProperty('adj')
-    expect(stringifySearch(statesSearchParams(search))).toBe('?view=map')
-    expect(parseStatesSearch({ view: 'globe' }).invalid).toEqual(['view'])
+    expect(stringifySearch(statesSearchParams(search))).toBe('')
   })
 
   test('an old A–Z link (sort=name) opens the value order, its dir dropped, no notice (ADR-0029)', () => {
@@ -419,21 +419,30 @@ describe('states search (Phase 5)', () => {
     expect(search.sort).toBe('estimate')
     expect(search.dir).toBeUndefined()
     expect(search.invalid).toBeUndefined()
-    // The chart is the default now: an old view=bars link drops it.
+    // There is one chart (ADR-0041): an old view=bars link drops it.
     expect(stringifySearch(statesSearchParams(search))).toBe('')
     expect(parseStatesSearch({ dir: 'asc' }).dir).toBe('asc')
   })
 })
 
-describe('states view default (ADR-0030)', () => {
-  test('no view opens the chart; an old view=map link keeps the map; view=bars still opens the chart', () => {
-    expect(parseStatesSearch({}).view).toBe('bars')
-    const map = parseStatesSearch(parseSearchString('?outcome=HAPPY&view=map'))
-    expect(map).toMatchObject({ view: 'map', invalid: undefined })
-    expect(stringifySearch(statesSearchParams(map))).toBe('?outcome=HAPPY&view=map')
-    const bars = parseStatesSearch(parseSearchString('?outcome=HAPPY&view=bars'))
-    expect(bars).toMatchObject({ view: 'bars', invalid: undefined })
-    expect(stringifySearch(statesSearchParams(bars))).toBe('?outcome=HAPPY')
+describe('US States’ states (ADR-0041)', () => {
+  test('an old view=map or view=bars link opens the chart without it, and no notice', () => {
+    for (const view of ['map', 'bars']) {
+      const search = parseStatesSearch(parseSearchString(`?outcome=HAPPY&view=${view}`))
+      expect(search.invalid).toBeUndefined()
+      expect(stringifySearch(statesSearchParams(search))).toBe('?outcome=HAPPY')
+    }
+  })
+
+  test('states=NY,TX chooses states; a list with what is no state code is dropped and reported', () => {
+    const search = parseStatesSearch(parseSearchString('?states=TX,ny,TX'))
+    expect(search).toMatchObject({ states: ['NY', 'TX'], invalid: undefined })
+    expect(parseSearchString(stringifySearch(statesSearchParams(search)))).toMatchObject({
+      states: 'NY,TX',
+    })
+    const odd = parseStatesSearch(parseSearchString('?states=NY,Texas'))
+    expect(odd.states).toEqual([])
+    expect(odd.invalid).toEqual(['states'])
   })
 })
 

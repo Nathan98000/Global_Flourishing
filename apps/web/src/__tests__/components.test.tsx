@@ -5,36 +5,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
 import { ApiError, NetworkError } from '../api/errors'
-import { CountryFilter, countryTriggerText } from '../components/controls/CountryFilter'
+import { CountryFilter } from '../components/controls/CountryFilter'
 import { Disclosure } from '../components/controls/Disclosure'
+import { PlaceFilter } from '../components/controls/PlaceFilter'
 import { RadioRow, SELECT_ABOVE } from '../components/controls/RadioRow'
+import { COUNTRY_WORDS, STATE_WORDS, placeTriggerText } from '../components/controls/placeWords'
 import { ErrorState } from '../components/ErrorState'
-import { Stat } from '../components/Stat'
-import { testMeta, testRow } from '../test-utils/fixtures'
-
-describe('Stat', () => {
-  test('an estimate never appears without CI and n — and never with a weight code', () => {
-    render(<Stat row={testRow()} />)
-    expect(screen.getByText('7.21')).toBeInTheDocument()
-    expect(screen.getByText('95% CI: [7.10, 7.32]')).toBeInTheDocument()
-    expect(screen.getByText('based on 1,204 people')).toBeInTheDocument()
-    expect(screen.queryByText(/w_c1/)).toBeNull()
-  })
-
-  test('a share’s n is the people who gave its answer, in the cards’ words (ADR-0022)', () => {
-    render(<Stat row={testRow({ stat: 'proportion', level: 1, estimate: 0.469, n: 18427 })} />)
-    expect(screen.getByText('46.9%')).toBeInTheDocument()
-    expect(screen.getByText('18,427 people in the sample gave this answer')).toBeInTheDocument()
-    expect(screen.queryByText(/based on/i)).toBeNull()
-  })
-
-  test('a small cell appears with its n and no flag (ADR-0011)', () => {
-    render(<Stat row={testRow({ n: 12 })} />)
-    expect(screen.getByText('7.21')).toBeInTheDocument()
-    expect(screen.getByText(/based on 12 people/)).toBeInTheDocument()
-    expect(screen.queryByText(/withheld|small cell/)).toBeNull()
-  })
-})
+import { testMeta } from '../test-utils/fixtures'
 
 describe('ErrorState', () => {
   test('renders the 422 message list verbatim', () => {
@@ -202,9 +179,9 @@ describe('CountryFilter', () => {
     unmount()
     render(<CountryFilter countries={countries} selected={[1]} onChange={vi.fn()} />)
     expect(screen.getByText('1 country', { selector: 'summary span' })).toBeInTheDocument()
-    expect(countryTriggerText(0, 23)).toBe('All countries')
-    expect(countryTriggerText(23, 23)).toBe('All countries')
-    expect(countryTriggerText(3, 23)).toBe('3 countries')
+    expect(placeTriggerText(COUNTRY_WORDS, 0, 23)).toBe('All countries')
+    expect(placeTriggerText(COUNTRY_WORDS, 23, 23)).toBe('All countries')
+    expect(placeTriggerText(COUNTRY_WORDS, 3, 23)).toBe('3 countries')
   })
 
   test('the panel starts with All countries; "all" is never shown as nothing ticked (F20)', () => {
@@ -218,6 +195,27 @@ describe('CountryFilter', () => {
     expect(screen.getByRole('radio', { name: 'Choose countries' })).toBeChecked()
     fireEvent.click(screen.getByRole('checkbox', { name: 'United States' }))
     expect(onChange).toHaveBeenCalledWith([22])
+  })
+
+  test('US States’ states are chosen the same way, by their codes (ADR-0041)', () => {
+    const onChange = vi.fn()
+    render(
+      <PlaceFilter
+        words={STATE_WORDS}
+        places={[
+          { code: 'VT', name: 'Vermont' },
+          { code: 'CA', name: 'California' },
+        ]}
+        selected={['VT']}
+        onChange={onChange}
+      />,
+    )
+    expect(screen.getByText('1 state').closest('summary')?.textContent).toBe('States: 1 state')
+    expect(placeTriggerText(STATE_WORDS, 0, 50)).toBe('All states')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'California' }))
+    expect(onChange).toHaveBeenLastCalledWith(['CA', 'VT'])
+    fireEvent.click(screen.getByRole('radio', { name: 'All states' }))
+    expect(onChange).toHaveBeenLastCalledWith([])
   })
 
   test('with countries chosen, All countries returns to the default', () => {

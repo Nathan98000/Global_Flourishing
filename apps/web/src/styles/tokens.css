@@ -153,10 +153,8 @@
   --error-text: #9d2c22;
   --ok-text: #1f5d55;
 
-  /* Sequential ramp (map): sand → teal, light→dark; the first step is a
-     visible tint on the surface, and the empty fill is a *neutral* with
-     its own outline so "no estimate" and unsurveyed land never read as
-     the lowest bin. The map and the What Matters matrix step through
+  /* Sequential ramp: sand → teal, light→dark; the first step is a
+     visible tint on the surface. The What Matters matrix steps through
      100–700; 800 and 900 are two deeper steps for Compare two's grid
      alone, whose fixed bins reach 90% */
   --seq-100: #e9dcb8;
@@ -168,8 +166,6 @@
   --seq-700: #1e4a48;
   --seq-800: #163b3a;
   --seq-900: #0e2c2b;
-  --map-empty: #dedad1;
-  --map-empty-outline: #8f8a7e;
   /* Text over a tint (the tinted matrices): dark ink on the light steps,
      light ink on the dark ones — each step names its ink, and every
      pairing is ≥ 4.5:1 (tokens.test.ts) */

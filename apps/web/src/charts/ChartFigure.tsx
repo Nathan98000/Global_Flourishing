@@ -149,7 +149,6 @@ export function ChartFigure({
   toolbar,
   chartKey,
   hint,
-  benchmark,
   sortHead,
   csv,
   exportName,
@@ -188,9 +187,6 @@ export function ChartFigure({
    * ("Showing the first four countries…") — the header's, never a line
    * under the chart (ADR-0024). */
   hint?: ReactNode
-  /** The figure the chart's rows are read against (US States' United
-   * States overall — ADR-0040), over the column labels. */
-  benchmark?: ReactNode
   /** The labels over the chart's columns, the value's a sort button
    * (SortHead) — right above the chart, outside its chart node. */
   sortHead?: ReactNode
@@ -293,7 +289,9 @@ export function ChartFigure({
       data-heading={heading || undefined}
       // Its name stays the title and the subtitle, not the question's
       // words and link between them.
-      aria-labelledby={heading ? `${id}-title ${id}-subtitle` : undefined}
+      aria-labelledby={
+        heading ? (shownSubtitle ? `${id}-title ${id}-subtitle` : `${id}-title`) : undefined
+      }
       aria-busy={isRefreshing || undefined}
     >
       {showProgress && <ProgressBar className={styles.progress} />}
@@ -336,7 +334,6 @@ export function ChartFigure({
         </p>
       )}
       {!heading && intro}
-      {benchmark}
       {keyInHead ? (
         <div ref={heads} className={styles.heads} data-key-above={keyAbove || undefined}>
           {keyAbove && (

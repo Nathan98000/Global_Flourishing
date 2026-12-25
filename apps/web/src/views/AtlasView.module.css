@@ -172,8 +172,8 @@
 }
 
 /* What Matters' tint key, in the matrix caption's place: "Lower", the
-   seven ramp swatches, "Higher · …" — the map legend's 20 × 10 steps,
-   in the legend voice (12px, secondary ink, not the caption's bold). */
+   seven ramp swatches, "Higher · …" — 20 × 10 steps, in the legend voice
+   (12px, secondary ink, not the caption's bold). */
 .legend {
   font-size: var(--text-xs);
   font-weight: 400;
@@ -183,11 +183,11 @@
 /* The diverging key (Correlates): its entries side by side, wrapping
    between entries, never inside the swatch run. */
 .legendRow {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: var(--space-4);
-  row-gap: var(--space-1);
+  gap: var(--space-1) var(--space-5);
+  margin-bottom: var(--space-2);
 }
 
 /* The diverging ramp's middle step is the page tone: a hairline frame
@@ -245,58 +245,9 @@
   white-space: nowrap;
 }
 
-.legendNote {
-  white-space: normal;
-}
-
 .ramp > span {
   width: 20px;
   height: 10px;
-}
-
-/* US States: the map's legend row — the ramp, then what it can't show. */
-.legendRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-5);
-  margin-bottom: var(--space-2);
-}
-
-.legendNote {
-  color: var(--ink-secondary);
-  font-size: var(--text-xs);
-}
-
-/* US States' United States overall (ADR-0040): a strip over the column
-   labels, the figure every state is read against — name, number, then
-   its interval and people; why the Atlas's differs, at the right. */
-.benchmark {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 var(--space-4);
-  margin: 0 0 var(--space-4);
-  padding: var(--space-2) var(--space-3);
-  /* A flat band: nothing to press, unlike the boxes above it. */
-  background: var(--control-bg);
-  border-radius: var(--radius-md);
-}
-
-.benchmarkFigure {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-3);
-  min-height: 25px;
-  margin: 0;
-}
-
-.benchmarkName {
-  color: var(--ink);
-  font-size: var(--text-base);
-  font-weight: 600;
 }
 
 /* The plain reason a control is unavailable: its own line, readable ink. */
@@ -329,29 +280,6 @@
 
   /* The strip's note is a finger's target tall: it needs no room under
      it, nor the column labels' own button over them. */
-  .benchmark {
-    margin-bottom: var(--space-1);
-  }
-
-  .benchmark:has(button) {
-    padding-bottom: 0;
-  }
-
-  /* Its room, held until both figures are in: three lines, or a share's
-     four (its people line is the longer one). */
-  .benchmark[data-pending] {
-    min-height: 96px;
-  }
-
-  .benchmark[data-pending='share'] {
-    min-height: 116px;
-  }
-
-  /* The note spans the strip, so its panel can. */
-  .benchmark > div {
-    flex: 1 1 100%;
-  }
-
   /* On a phone the line follows Year itself. */
   .barNote {
     order: 0;

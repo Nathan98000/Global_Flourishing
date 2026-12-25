@@ -2111,8 +2111,7 @@ describe('correlates helpers', () => {
     expect(shareTint(0.84)).not.toBe(shareTint(0.93))
     expect([shareTint(0.84), shareTint(0.93)]).toEqual(['var(--seq-800)', 'var(--seq-900)'])
     // Nine steps for the grid alone: the sequential ramp's seven — the
-    // map's and the What Matters matrix's, shade for shade — then two
-    // deeper ones.
+    // What Matters matrix's, shade for shade — then two deeper ones.
     expect(SHARE_RAMP).toHaveLength(9)
     expect(SEQUENTIAL_RAMP).toHaveLength(7)
     expect(SHARE_RAMP.slice(0, 7)).toEqual([...SEQUENTIAL_RAMP])
