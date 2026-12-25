@@ -72,12 +72,11 @@
 }
 
 /* In a chart's toolbar (ADR-0029): the label beside the control, a
-   note on its own line under both. */
+   note on its own line under both, all from the toolbar's left edge. */
 .inline {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--space-1) var(--space-2);
 }
 
@@ -86,9 +85,11 @@
   color: var(--ink-secondary);
 }
 
+/* The note fills the line under the control but adds nothing to the
+   group's width: counted in, it widened the group past its options. */
 .inline > .note {
-  flex-basis: 100%;
-  text-align: right;
+  width: 0;
+  min-width: 100%;
 }
 
 .inline select {

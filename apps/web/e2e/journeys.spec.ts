@@ -334,6 +334,21 @@ test('6 — with the API blocked at the network level, the Atlas, Change and US 
   // check — the chart drawn meanwhile does not move down for it.
   await expect(page.getByText('Median — needs the live data service.')).toBeVisible()
   expect(await page.evaluate<number>('window.__layoutShift')).toBeLessThan(0.1)
+  // That line moves nothing sideways: "Show" and the reason start at the
+  // toolbar's left edge, and the links stay level with the options.
+  const toolbar = page.locator('[data-toolbar]')
+  const box = async (locator: Locator) => {
+    const found = await locator.boundingBox()
+    if (!found) throw new Error('not drawn')
+    return { left: found.x, middle: found.y + found.height / 2 }
+  }
+  const edge = (await box(toolbar)).left
+  const show = await box(toolbar.locator('fieldset > span').first())
+  const reason = await box(page.getByText('Median — needs the live data service.'))
+  const links = await box(toolbar.getByRole('link', { name: 'How to read this chart' }))
+  expect(Math.abs(show.left - edge)).toBeLessThan(1)
+  expect(Math.abs(reason.left - edge)).toBeLessThan(1)
+  expect(Math.abs(links.middle - show.middle)).toBeLessThan(2)
 
   // A median link offline shows the mean, says why, and blames no one:
   // Median is unavailable, with its reason in view.
