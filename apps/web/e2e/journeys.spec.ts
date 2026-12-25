@@ -413,6 +413,26 @@ test('7 — Change with a country where fewer people answered again: the interva
   ).toBeVisible()
   const figure = page.getByRole('group', { name: /mean change among the same people/ })
   await expect(figure).toBeVisible()
+  // Set as a heading (ADR-0038): the links level with the title, the key
+  // level with the line over the chart, both at the right edge.
+  const box = async (locator: Locator) => {
+    const found = await locator.boundingBox()
+    if (!found) throw new Error('not drawn')
+    return { ...found, right: found.x + found.width, middle: found.y + found.height / 2 }
+  }
+  const frame = await box(page.locator('figure').first())
+  const beside = page.locator('[data-beside]').first()
+  const title = await box(caption(page).first().getByRole('heading'))
+  const line = await box(
+    caption(page)
+      .first()
+      .getByText(/2023 → 2024/),
+  )
+  const links = await box(beside.getByRole('button', { name: 'Download' }))
+  const key = await box(beside.getByText('mean change'))
+  expect(Math.abs(links.middle - title.middle)).toBeLessThan(6)
+  expect(Math.abs(key.middle - line.middle)).toBeLessThan(3)
+  expect(Math.abs(links.right - frame.right)).toBeLessThan(2)
 
   // The withdrawn sentence is absent, and nothing shaped like it.
   await expect(

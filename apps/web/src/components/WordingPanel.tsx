@@ -8,7 +8,14 @@ import { Link } from '@tanstack/react-router'
 import type { VariableDetail } from '../api/types'
 import styles from './WordingPanel.module.css'
 
-export function WordingPanel({ detail }: { detail: VariableDetail }) {
+export function WordingPanel({
+  detail,
+  lead = false,
+}: {
+  detail: VariableDetail
+  /** In a chart's heading (ADR-0038): the reading serif, under the title. */
+  lead?: boolean
+}) {
   const codebookLink = (
     <Link to="/codebook/$name" params={{ name: detail.name }} className={styles.link}>
       {detail.is_derived ? 'See all twelve questions →' : 'The exact question and answers →'}
@@ -16,7 +23,7 @@ export function WordingPanel({ detail }: { detail: VariableDetail }) {
   )
   // No mini-label above the sentence (§9): the wording stands alone.
   return (
-    <div className={styles.panel}>
+    <div className={`${styles.panel}${lead ? ` ${styles.lead}` : ''}`}>
       {detail.wording ? (
         <p className={styles.wording}>
           {detail.wording} {codebookLink}

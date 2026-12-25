@@ -14,6 +14,11 @@
 // Options sheet (G3) the links go into the sheet (ChartActions.tsx), the
 // key joins the column labels' row, and the subtitle leaves to the
 // summary line what it already says.
+//
+// Change's header is set as a heading instead (`heading`, ADR-0038): the
+// title, the question in the reading serif, one short line on what is
+// drawn; the links level with the title and the key at that line's right
+// end, right over the chart.
 
 import { Link, useRouter } from '@tanstack/react-router'
 import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -153,6 +158,8 @@ export function ChartFigure({
   title,
   subtitle,
   narrowSubtitle,
+  pictureSubtitle,
+  heading = false,
   ariaLabel,
   intro,
   legend,
@@ -173,6 +180,12 @@ export function ChartFigure({
   /** On a phone page with a summary line, the subtitle less what that
    * line already says (G3). */
   narrowSubtitle?: string
+  /** The PNG's subtitle, when the page leaves to its controls what a
+   * picture on its own has to say; `subtitle` when absent. */
+  pictureSubtitle?: string
+  /** Set as a heading (ADR-0038): title, `intro`, subtitle down the left;
+   * the links and the key at the right of the first and last lines. */
+  heading?: boolean
   /** What the chart shows and its extremes — the screen-reader summary. */
   ariaLabel: string
   /** Rendered between the header and the chart — the question wording
@@ -231,7 +244,11 @@ export function ChartFigure({
     try {
       const ok = await downloadChartPng(
         svg,
-        { title, subtitle, key: keyFromFigure(figureRef.current) },
+        {
+          title,
+          subtitle: pictureSubtitle ?? subtitle,
+          key: keyFromFigure(figureRef.current),
+        },
         exportFilename(exportName ?? { measure: title, view: 'Chart', waves: '' }, 'png'),
       )
       setPngFailed(!ok)
@@ -272,17 +289,52 @@ export function ChartFigure({
     observer.observe(host)
     return () => observer.disconnect()
   }, [keyInHead])
-  const hasAside = asideKey !== undefined || !inSheet
+  const links = !inSheet && (
+    <span className={styles.links}>
+      <HowToRead />
+      <span aria-hidden="true">·</span>
+      <DownloadMenu csv={csv} onPng={png} />
+    </span>
+  )
+  // Beside a heading, the links and (with no display controls to share a
+  // row with) the key; a phone has no room beside it.
+  const beside = heading && !narrow
+  const besideKey = beside && !toolbar ? asideKey : undefined
+  const rowKey = besideKey === undefined ? asideKey : undefined
+  const rowLinks = beside ? false : links
+  const hasAside = rowKey !== undefined || rowLinks !== false
+  const id = useId()
 
   return (
-    <figure ref={figureRef} className={styles.figure} aria-busy={isRefreshing || undefined}>
+    <figure
+      ref={figureRef}
+      className={styles.figure}
+      data-heading={heading || undefined}
+      // Its name stays the title and the subtitle, not the question's
+      // words and link between them.
+      aria-labelledby={heading ? `${id}-title ${id}-subtitle` : undefined}
+      aria-busy={isRefreshing || undefined}
+    >
       {showProgress && <ProgressBar className={styles.progress} />}
       <figcaption className={styles.caption}>
         {/* A heading (H16): a screen reader's list of headings lands on
             every chart. */}
-        <h3 className={styles.title}>{title}</h3>
-        {shownSubtitle && <span className={styles.subtitle}>{capitalize(shownSubtitle)}</span>}
+        <h3 id={`${id}-title`} className={styles.title}>
+          {title}
+        </h3>
+        {heading && intro}
+        {shownSubtitle && (
+          <span id={`${id}-subtitle`} className={styles.subtitle}>
+            {capitalize(shownSubtitle)}
+          </span>
+        )}
       </figcaption>
+      {beside && (
+        <div className={styles.beside} data-beside="">
+          {links}
+          {besideKey && <div className={styles.key}>{besideKey}</div>}
+        </div>
+      )}
       {/* One row under the title (G4): how it's drawn on the left; the
           key, then how to read it and the downloads, on the right. */}
       {(toolbar || hasAside) && (
@@ -290,14 +342,8 @@ export function ChartFigure({
           {toolbar && <div className={styles.tools}>{toolbar}</div>}
           {hasAside && (
             <div className={styles.aside}>
-              {asideKey && <div className={styles.key}>{asideKey}</div>}
-              {!inSheet && (
-                <span className={styles.links}>
-                  <HowToRead />
-                  <span aria-hidden="true">·</span>
-                  <DownloadMenu csv={csv} onPng={png} />
-                </span>
-              )}
+              {rowKey && <div className={styles.key}>{rowKey}</div>}
+              {rowLinks}
             </div>
           )}
         </div>
@@ -308,7 +354,7 @@ export function ChartFigure({
           {NO_PICTURE}
         </p>
       )}
-      {intro}
+      {!heading && intro}
       {keyInHead ? (
         <div ref={heads} className={styles.heads} data-key-above={keyAbove || undefined}>
           {keyAbove && (

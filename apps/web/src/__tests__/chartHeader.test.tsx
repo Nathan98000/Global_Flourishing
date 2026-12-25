@@ -3,6 +3,7 @@
 // and the downloads.
 
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { describe, expect, test, vi } from 'vitest'
 import { ChartFigure, NO_PICTURE } from '../charts/ChartFigure'
 import { ChartKey } from '../charts/ChartKey'
@@ -36,6 +37,49 @@ describe('ChartFigure header', () => {
     expect(follows(control, key)).toBe(true)
     expect(follows(key, howTo)).toBe(true)
     expect(follows(howTo, download)).toBe(true)
+  })
+})
+
+describe('a chart header set as a heading (ADR-0038)', () => {
+  const heading = (toolbar?: ReactNode) =>
+    render(
+      <ChartFigure
+        title="Days exercised last week"
+        subtitle="Mean change, 0–7 scale"
+        heading
+        ariaLabel="A chart"
+        intro={<p>On how many days did you exercise?</p>}
+        toolbar={toolbar}
+        chartKey={<ChartKey mark="dot" label="mean change" ciLevel={0.95} />}
+      >
+        <svg />
+      </ChartFigure>,
+    )
+
+  test('title, question, subtitle; the links and the key beside them, no row between', () => {
+    heading()
+    const title = screen.getByRole('heading', { name: 'Days exercised last week' })
+    const question = screen.getByText('On how many days did you exercise?')
+    const subtitle = screen.getByText('Mean change, 0–7 scale')
+    expect(follows(title, question)).toBe(true)
+    expect(follows(question, subtitle)).toBe(true)
+    expect(document.querySelector('[data-toolbar]')).toBeNull()
+    const beside = document.querySelector('[data-beside]') as HTMLElement
+    expect(beside).toContainElement(screen.getByRole('link', { name: 'How to read this chart' }))
+    expect(beside).toContainElement(screen.getByRole('button', { name: 'Download' }))
+    expect(beside).toContainElement(screen.getByText('mean change'))
+    // Named by its title and subtitle, not the question between them.
+    expect(screen.getByRole('figure')).toHaveAccessibleName(
+      'Days exercised last week Mean change, 0–7 scale',
+    )
+  })
+
+  test('with display controls, the key shares their row', () => {
+    heading(<button type="button">An answer</button>)
+    const row = document.querySelector('[data-toolbar]') as HTMLElement
+    expect(row).toContainElement(screen.getByRole('button', { name: 'An answer' }))
+    expect(row).toContainElement(screen.getByText('mean change'))
+    expect(row).not.toContainElement(screen.getByRole('button', { name: 'Download' }))
   })
 })
 

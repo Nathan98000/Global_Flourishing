@@ -15,3 +15,31 @@
 .note .link {
   white-space: nowrap;
 }
+
+/* The question as the line under a chart's title (ADR-0038): the reading
+   serif, its lines of even length, so the link is not left on a line of
+   its own. */
+.lead {
+  margin-top: var(--space-2);
+  font-family: var(--font-serif);
+  font-size: var(--text-prose);
+  line-height: 1.45;
+  max-width: 40rem;
+  text-wrap: balance;
+}
+
+.lead .link {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+/* A phone's lines are short and its chart should start high: a size
+   down, and every line filled. */
+@media (max-width: 40rem) {
+  .lead {
+    margin-top: var(--space-1);
+    font-size: var(--text-base);
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+}

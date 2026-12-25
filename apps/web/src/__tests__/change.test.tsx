@@ -272,7 +272,7 @@ describe('Change view', () => {
     expect(text).not.toMatch(WITHDRAWN_CAUTION)
     expect(text).not.toMatch(/less certain|fewer people answered|follow-up/i)
     // The statistic keeps its name: "Mean change", never an "average".
-    expect(text).toMatch(/Mean change on the 0–10 scale/)
+    expect(text).toMatch(/Mean change, 0–10 scale/)
     expect(text).not.toMatch(/\bAverage\b|Middle value|All answers|likely range/)
     // One file answers the page, the live service nothing (ADR-0035);
     // the earlier wave's cross-section is no longer fetched for anything.
@@ -302,6 +302,21 @@ describe('Change view', () => {
     expect(values).toContain('−0.12')
     // The Countries control stands alone: no hint beside it (25 Sept).
     expect(screen.queryByText(/Pick up to four countries/)).toBeNull()
+  })
+
+  test('the heading: the title, the question, one line on what is drawn, and nothing the controls say (ADR-0038)', async () => {
+    mockFetch(tier)
+    await renderAt('/change?outcome=HAPPY')
+    const chart = await screen.findByRole('group', { name: /mean change among the same people/ })
+    const caption = (chart.closest('figure') as HTMLElement).querySelector(
+      'figcaption',
+    ) as HTMLElement
+    const line = within(caption).getByText(/^Mean change, 0–10 scale · 2023 → 2024/)
+    expect(line.textContent).not.toMatch(/all countries|highest first|same people/)
+    const question = await within(caption).findByRole('link', {
+      name: 'The exact question and answers →',
+    })
+    expect(question.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   test("its status says the view in the subtitle's words and counts countries (H3)", async () => {
@@ -385,7 +400,7 @@ describe('Change view', () => {
     // Yes is the better end of a lower_better item: a rise in "Yes" is better…
     expect(
       within(caption).getByText(
-        'Change in share answering “Yes”, percentage points · a rise is better · 2023 → 2024 · all countries · highest first',
+        'Change in share answering “Yes”, percentage points · 2023 → 2024 · a rise is better',
       ),
     ).toBeInTheDocument()
     // …and a rise in "No", the other end, is worse.
@@ -394,7 +409,7 @@ describe('Change view', () => {
     )
     expect(
       await within(caption).findByText(
-        'Change in share answering “No”, percentage points · a rise is worse · 2023 → 2024 · all countries · highest first',
+        'Change in share answering “No”, percentage points · 2023 → 2024 · a rise is worse',
       ),
     ).toBeInTheDocument()
   })

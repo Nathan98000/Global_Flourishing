@@ -248,26 +248,27 @@ export function ChangeView() {
     riseIsBetter === undefined ? '' : riseIsBetter ? 'a rise is better' : 'a rise is worse'
   const range =
     variable && variable.min !== null && variable.max !== null
-      ? ` on the ${variable.min}–${variable.max} scale`
+      ? `${variable.min}–${variable.max} scale`
       : ''
-  // The state, in the controls' words (ADR-0029): the countries, the
-  // order.
-  const subtitle = stateLine(
+  // The whole state, in the controls' words (ADR-0029): the picture's
+  // subtitle, and what is announced when it changes.
+  const fullSubtitle = stateLine(
     isCategorical
       ? `Change in share answering “${activeLevelLabel ?? activeLevel ?? '…'}”, percentage points`
-      : `Mean change${range}, among the same people`,
+      : `Mean change${range && ` on the ${range}`}, among the same people`,
     directionNote,
     pair,
     countriesPhrase(search.countries.length, meta.data.meta.countries.length),
     orderPhrase(dir),
   )
-  // On a phone the summary line says the countries and the order (G3).
-  const narrowSubtitle = stateLine(
+  // On the page, only what is drawn (ADR-0038): the lede says whose
+  // answers, the control above the countries, the value's label the order.
+  const subtitle = stateLine(
     isCategorical
       ? `Change in share answering “${activeLevelLabel ?? activeLevel ?? '…'}”, percentage points`
-      : `Mean change${range}, among the same people`,
-    directionNote,
+      : `Mean change${range && `, ${range}`}`,
     pair,
+    directionNote,
   )
   const color = variable ? outcomeColor(variable.name) : 'var(--series-1)'
   // What a download is called, in words (ADR-0016): the measure, the
@@ -430,12 +431,13 @@ export function ChangeView() {
       ) : response ? (
         <>
           <p role="status" className="visually-hidden">
-            {updatedLine(title, subtitle, countOf(display.countryDomain.length, 'countries'))}
+            {updatedLine(title, fullSubtitle, countOf(display.countryDomain.length, 'countries'))}
           </p>
           <ChartFigure
             title={title}
             subtitle={subtitle}
-            narrowSubtitle={narrowSubtitle}
+            pictureSubtitle={fullSubtitle}
+            heading
             ariaLabel={summarizeExtremes(
               legs ? display.rows.filter((row) => row.leg === 'y1_y2') : display.rows,
               meta.data.meta,
@@ -443,13 +445,7 @@ export function ChangeView() {
                 ? `${title}: change in the share of the same people answering “${activeLevelLabel ?? activeLevel}”, ${pair}, by country, in percentage points.`
                 : `${title}: mean change among the same people, ${pair}, by country.`,
             )}
-            intro={
-              detail && (
-                <div className={styles.wording}>
-                  <WordingPanel detail={detail} />
-                </div>
-              )
-            }
+            intro={detail && <WordingPanel detail={detail} lead />}
             toolbar={narrow ? undefined : chartControls(true)}
             sortHead={
               // The order is the value label's (ADR-0029).
@@ -489,6 +485,7 @@ export function ChangeView() {
             (chosen.length === 0 ? null : (
               <ChartFigure
                 title="How individual answers moved"
+                heading
                 subtitle={`Share of people by the change in their own answer · ${pair}`}
                 ariaLabel={`${title}: the share of people at each change in their own answer, ${pair}, for ${display.countryDomain.length ? chosen.length : 0} countries. ${CSV_SENTENCE}`}
                 chartKey={

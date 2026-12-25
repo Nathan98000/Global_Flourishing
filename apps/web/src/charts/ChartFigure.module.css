@@ -39,6 +39,50 @@
   font-size: var(--text-sm);
 }
 
+/* Set as a heading (ADR-0038): the title, the question and a line on
+   what is drawn down the left; at their right, the links level with the
+   title and the key on the last line, over the chart it reads. */
+.figure[data-heading] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-5);
+}
+
+.figure[data-heading] > * {
+  grid-column: 1 / -1;
+}
+
+.figure[data-heading] > .caption {
+  gap: 0;
+}
+
+.figure[data-heading] .subtitle {
+  margin-top: var(--space-4);
+  text-wrap: balance;
+}
+
+/* No question between them (how individual answers moved). */
+.figure[data-heading] .title + .subtitle {
+  margin-top: var(--space-2);
+}
+
+.figure[data-heading] > .caption:has(+ .beside) {
+  grid-column: 1;
+}
+
+.figure[data-heading] > .beside {
+  grid-column: 2;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  /* 13px links on the 28px title's baseline. */
+  padding-top: 9px;
+  margin-bottom: var(--space-3);
+  color: var(--ink-secondary);
+  font-size: var(--text-sm);
+}
+
 /* How it's drawn on the left, the key and the links on the right; a row
    too full wraps, the right-hand group keeping to the right edge. */
 /* On the controls' own line: a note under them (the Atlas's "Median —
@@ -259,6 +303,10 @@
 @media (max-width: 40rem) {
   .figure {
     padding-top: var(--space-4);
+  }
+
+  .figure[data-heading] .subtitle {
+    margin-top: var(--space-2);
   }
 
   .caption {
