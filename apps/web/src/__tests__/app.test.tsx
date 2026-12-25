@@ -38,6 +38,10 @@ const sfiByCountry = testResponse(
   { outcome: 'sfi' },
 )
 
+const happyByCountry = testResponse([testRow({ group: { country_code: 1 } })], {
+  outcome: 'HAPPY',
+})
+
 // A derived score ships no missingness rows — coverage must still appear.
 const sfiDetail: VariableDetail = {
   ...sfiVariable,
@@ -106,11 +110,10 @@ const staticTier: Routes = {
   '/data/variables.json': { variables: [sfiVariable, happyVariable, phq2Variable] },
   '/data/v1/sfi/variable.json': sfiDetail,
   '/data/v1/sfi/Y1/mean_by-country_code.json': sfiByCountry,
+  '/data/v1/sfi/Y2/mean_by-country_code.json': sfiByCountry,
   '/data/v1/HAPPY/variable.json': happyDetail,
-  '/data/v1/HAPPY/Y1/mean_by-country_code.json': testResponse(
-    [testRow({ group: { country_code: 1 } })],
-    { outcome: 'HAPPY' },
-  ),
+  '/data/v1/HAPPY/Y1/mean_by-country_code.json': happyByCountry,
+  '/data/v1/HAPPY/Y2/mean_by-country_code.json': happyByCountry,
   '/health': okHealth,
 }
 
@@ -149,9 +152,9 @@ test('the shell renders nav, the deck line, and a footer with the citation and h
   // The deck says what you can see, then what to do (F5, F18); the
   // count, from meta, sits in its own ink-colored span (§6).
   const deck = await screen.findByText(
-    /rate their own lives, from the Global Flourishing Study \(2023–2024\)\. Choose a question to compare countries\./,
+    /rated their own lives in 2024, from the Global Flourishing Study\. Choose a question to compare countries\./,
   )
-  expect(deck).toHaveTextContent(/^How people in 2 countries rate their own lives/)
+  expect(deck).toHaveTextContent(/^How people in 2 countries rated their own lives/)
   expect(within(deck).getByText('2 countries')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: /Global Flourishing Study/ })).toHaveAttribute(
     'href',
@@ -252,7 +255,7 @@ test('a categorical question shows every answer, country by country, from its sh
     ...staticTier,
     '/data/variables.json': { variables: [sfiVariable, happyVariable, attendVariable] },
     '/data/v1/ATTEND_SVCS/variable.json': attendDetail,
-    '/data/v1/ATTEND_SVCS/Y1/proportion_by-country_code.json': proportion,
+    '/data/v1/ATTEND_SVCS/Y2/proportion_by-country_code.json': proportion,
   })
   const router = await renderAt('/?outcome=ATTEND_SVCS')
   // Share is the default; Distribution is offered beside it.
@@ -270,7 +273,7 @@ test('a categorical question shows every answer, country by country, from its sh
   ).toEqual(['Weekly', 'Sometimes', 'Never'])
   expect(
     screen.getByText(
-      'Share giving each answer · 2023 · all countries · by “Weekly”, highest first',
+      'Share giving each answer · 2024 · all countries · by “Weekly”, highest first',
     ),
   ).toBeInTheDocument()
   const svg = figure.querySelector('svg') as SVGSVGElement
@@ -290,8 +293,8 @@ test('a categorical question shows every answer, country by country, from its sh
     ).toEqual(['United States', 'Testland']),
   )
   // The share file serves it: no distribution request for a categorical item.
-  expect(calls.some((url) => url.includes('ATTEND_SVCS/Y1/distribution'))).toBe(false)
-  expect(calls.filter((url) => url.includes('ATTEND_SVCS/Y1/proportion')).length).toBeGreaterThan(0)
+  expect(calls.some((url) => url.includes('ATTEND_SVCS/Y2/distribution'))).toBe(false)
+  expect(calls.filter((url) => url.includes('ATTEND_SVCS/Y2/proportion')).length).toBeGreaterThan(0)
 })
 
 test('the one question picker: closed, the question and its wording; open, topics and search (ADR-0029)', async () => {
@@ -332,11 +335,14 @@ test('the one question picker: closed, the question and its wording; open, topic
   expect(screen.getByRole('button', { name: 'Question: Happiness — change' })).toHaveFocus()
 })
 
-test('the question bar: the same order on every page — what, then when and where (ADR-0029)', async () => {
+test('the question bar: the same order on every page — what, then when and where (ADR-0029); the Atlas has no Year (ADR-0037)', async () => {
   mockFetch(staticTier)
   await renderAt('/')
   await screen.findByRole('button', { name: /^Question: / })
-  expect(barLabels()).toEqual(['Question', 'Year', 'Countries'])
+  expect(barLabels()).toEqual(['Question', 'Countries'])
+  for (const year of ['2023', 'Midyear', '2024']) {
+    expect(screen.queryByRole('radio', { name: year })).toBeNull()
+  }
   cleanup()
   await renderAt('/segments')
   await screen.findByRole('button', { name: /^Question: / })
@@ -385,7 +391,7 @@ test("the Atlas says what changed: the subtitle's words and a count of countries
   const status = await screen.findByText(/^Updated: /)
   expect(status).toHaveAttribute('role', 'status')
   expect(status.textContent).toBe(
-    'Updated: Secure Flourishing Index — mean score, 0–10 · 2023 · all countries · highest first. 2 countries.',
+    'Updated: Secure Flourishing Index — mean score, 0–10 · 2024 · all countries · highest first. 2 countries.',
   )
   // Reversing the order changes the words, so a listener hears it.
   fireEvent.click(screen.getByRole('button', { name: 'Sort: Mean, highest first' }))
@@ -395,7 +401,7 @@ test("the Atlas says what changed: the subtitle's words and a count of countries
   // One country: "1 country", never "1 rows".
   await renderAt('/?countries=1')
   expect((await screen.findByText(/^Updated: /)).textContent).toBe(
-    'Updated: Secure Flourishing Index — mean score, 0–10 · 2023 · 1 country · highest first. 1 country.',
+    'Updated: Secure Flourishing Index — mean score, 0–10 · 2024 · 1 country · highest first. 1 country.',
   )
 })
 
@@ -417,11 +423,11 @@ test('the nav carries the question, and its year, to the pages that can show it 
     '/data/v1/HAPPY/Y2/mean_by-country_code.json': byCountry([1, 22]),
     '/data/v1/ONCE/Y2/mean_by-country_code.json': byCountry([1]),
   })
-  await renderAt('/?outcome=HAPPY&wave=Y2')
+  await renderAt('/?outcome=HAPPY')
   const nav = screen.getByRole('navigation', { name: 'Main' })
   const href = (name: string) => within(nav).getByRole('link', { name }).getAttribute('href')
   await waitFor(() => expect(href('US States')).toBe('/states?outcome=HAPPY&wave=Y2'))
-  expect(href('Atlas')).toBe('/?outcome=HAPPY&wave=Y2')
+  expect(href('Atlas')).toBe('/?outcome=HAPPY')
   expect(href('Segments')).toBe('/segments?outcome=HAPPY&wave=Y2')
   // Change takes no year; Correlates, What Matters and Methods stay plain.
   expect(href('Change')).toBe('/change?outcome=HAPPY')
@@ -431,12 +437,12 @@ test('the nav carries the question, and its year, to the pages that can show it 
   cleanup()
   // A question asked once has no Change to show, and one the United States
   // did not answer has no US States: those links carry nothing.
-  await renderAt('/?outcome=ONCE&wave=Y2')
+  await renderAt('/?outcome=ONCE')
   const again = screen.getByRole('navigation', { name: 'Main' })
   await waitFor(() =>
     expect(within(again).getByRole('link', { name: 'Atlas' })).toHaveAttribute(
       'href',
-      '/?outcome=ONCE&wave=Y2',
+      '/?outcome=ONCE',
     ),
   )
   await screen.findAllByText('Testland')
@@ -452,18 +458,18 @@ test('the year travels with the default question too, whose URL names only the y
       { outcome: 'sfi', waves: ['Y2'] },
     ),
   })
-  await renderAt('/?wave=Y2')
+  await renderAt('/')
   const nav = screen.getByRole('navigation', { name: 'Main' })
   const href = (name: string) => within(nav).getByRole('link', { name }).getAttribute('href')
   await waitFor(() => expect(href('US States')).toBe('/states?wave=Y2'))
   expect(href('Segments')).toBe('/segments?wave=Y2')
-  expect(href('Atlas')).toBe('/?wave=Y2')
+  expect(href('Atlas')).toBe('/')
   // Change takes no year, and the default question needs no naming.
   expect(href('Change')).toBe('/change')
   cleanup()
-  // At the default year the links stay plain: nothing to carry.
-  await renderAt('/')
-  await screen.findAllByText('Testland')
+  // At Segments' default year the links stay plain: nothing to carry.
+  await renderAt('/segments')
+  await screen.findByRole('button', { name: /^Question: / })
   const plain = screen.getByRole('navigation', { name: 'Main' })
   for (const [name, to] of [
     ['Atlas', '/'],
@@ -539,12 +545,12 @@ test('a year the question was not asked opens the nearest year it was, with the 
   const calls = mockFetch({
     ...staticTier,
     '/data/variables.json': { variables: [sfiVariable, happyVariable, onceOnly] },
-    '/data/v1/ONCE/Y1/mean_by-country_code.json': testResponse(
-      [testRow({ group: { country_code: 1 } })],
-      { outcome: 'ONCE' },
+    '/data/v1/ONCE/Y1/mean_by-country_code-age_band.json': testResponse(
+      [testRow({ group: { country_code: 1, age_band: 1 } })],
+      { outcome: 'ONCE', by: ['country_code', 'age_band'] },
     ),
   })
-  const router = await renderAt('/?outcome=ONCE&wave=Y2')
+  const router = await renderAt('/segments?outcome=ONCE&wave=Y2')
   await waitFor(() => expect(router.state.location.searchStr).toBe('?outcome=ONCE'))
   expect(await screen.findByText(/This link asked for something we can’t show/)).toHaveAttribute(
     'data-params',
@@ -557,6 +563,103 @@ test('a year the question was not asked opens the nearest year it was, with the 
   // Choosing another year — or Dismiss — retires the notice.
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
   expect(screen.queryByText(/This link asked for something/)).toBeNull()
+})
+
+/** A question asked only in 2023, and one asked only at midyear. */
+const earlyVariable = {
+  ...happyVariable,
+  name: 'EARLY',
+  display_name: 'Asked early',
+  waves_available: ['Y1'],
+}
+const midyearVariable = {
+  ...happyVariable,
+  name: 'MIDDLE',
+  display_name: 'Asked midyear',
+  waves_available: ['MY'],
+}
+const threeYears: Routes = {
+  ...staticTier,
+  '/data/variables.json': {
+    variables: [sfiVariable, happyVariable, earlyVariable, midyearVariable],
+  },
+}
+
+test('the Atlas lists only the questions asked in 2024, and says where the others are (ADR-0037)', async () => {
+  mockFetch(threeYears)
+  await renderAt('/')
+  fireEvent.click(await screen.findByRole('button', { name: /^Question: / }))
+  const dialog = screen.getByRole('dialog', { name: 'Question' })
+  const search = within(dialog).getByRole('searchbox')
+  expect(search).toHaveAttribute('placeholder', 'Search 2 questions')
+  fireEvent.change(search, { target: { value: 'asked' } })
+  expect(within(dialog).queryByRole('option')).toBeNull()
+  expect(
+    within(dialog).getByText(
+      'No question matches. This page lists the questions asked in 2024; Segments has the other years too.',
+    ),
+  ).toBeInTheDocument()
+  cleanup()
+  // Segments still lists every question.
+  await renderAt('/segments')
+  fireEvent.click(await screen.findByRole('button', { name: /^Question: / }))
+  expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search 4 questions')
+})
+
+test('a link to a question with no 2024 answers says so, with the way to them (ADR-0037)', async () => {
+  const calls = mockFetch(threeYears)
+  for (const [name, title, year, to] of [
+    ['EARLY', 'Asked early', '2023', '/segments?outcome=EARLY'],
+    ['MIDDLE', 'Asked midyear', 'the midyear survey', '/segments?outcome=MIDDLE&wave=MY'],
+  ]) {
+    await renderAt(`/?outcome=${name}`)
+    expect(await screen.findByText(`No 2024 answers for “${title}”`)).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: `See its answers from ${year} on Segments` }),
+    ).toHaveAttribute('href', to)
+    expect(screen.getByRole('button', { name: `Question: ${title} — change` })).toBeInTheDocument()
+    expect(screen.queryByRole('figure')).toBeNull()
+    cleanup()
+  }
+  // An old link that named the year too is told once, not twice.
+  await renderAt('/?outcome=MIDDLE&wave=MY')
+  expect(await screen.findByText('No 2024 answers for “Asked midyear”')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull()
+  // Nothing was asked for that could only be refused.
+  expect(calls.some((url) => /(EARLY|MIDDLE)\/(Y1|Y2|MY)\/|aggregate/.test(url))).toBe(false)
+})
+
+test('from a question the Atlas has no answers to, its nav link stays plain (ADR-0037)', async () => {
+  mockFetch(threeYears)
+  await renderAt('/segments?outcome=EARLY')
+  await screen.findByRole('button', { name: 'Question: Asked early — change' })
+  const nav = screen.getByRole('navigation', { name: 'Main' })
+  expect(within(nav).getByRole('link', { name: 'Segments' })).toHaveAttribute(
+    'href',
+    '/segments?outcome=EARLY',
+  )
+  expect(within(nav).getByRole('link', { name: 'Atlas' })).toHaveAttribute('href', '/')
+})
+
+test('an old link to another year opens 2024 and says so; one to 2024 opens it in silence (ADR-0037)', async () => {
+  mockFetch(staticTier)
+  for (const wave of ['Y1', 'MY']) {
+    const router = await renderAt(`/?outcome=HAPPY&wave=${wave}`)
+    expect(
+      await screen.findByText(
+        /^This page shows 2024 answers only; the link asked for another year\./,
+      ),
+    ).toHaveAttribute('data-params', 'wave')
+    expect(await screen.findByText(/^Mean score, 0–10 · 2024/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    await waitFor(() => expect(router.state.location.searchStr).toBe('?outcome=HAPPY'))
+    expect(screen.queryByText(/This page shows 2024 answers only/)).toBeNull()
+    cleanup()
+  }
+  const router = await renderAt('/?outcome=HAPPY&wave=Y2')
+  expect(await screen.findByText(/^Mean score, 0–10 · 2024/)).toBeInTheDocument()
+  expect(router.state.location.searchStr).toBe('?outcome=HAPPY')
+  expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull()
 })
 
 test('an unknown Codebook name says so in words, with the way back (H14)', async () => {
@@ -575,7 +678,7 @@ test('an unknown Codebook name says so in words, with the way back (H14)', async
 test('chosen countries with no answers say so in place of the chart (H14)', async () => {
   mockFetch({
     ...staticTier,
-    '/data/v1/HAPPY/Y1/mean_by-country_code.json': testResponse(
+    '/data/v1/HAPPY/Y2/mean_by-country_code.json': testResponse(
       [
         testRow({ group: { country_code: 1 }, estimate: null, ci_lo: null, ci_hi: null, n: 0 }),
         testRow({ group: { country_code: 22 }, estimate: 7 }),
@@ -732,19 +835,10 @@ test('offline, Median says why it is unavailable, and a median link shows the me
   }
 })
 
-test('a disabled year says why in view on Segments too (F6)', async () => {
+test('a disabled year says why in view, and points to the reason (F6)', async () => {
   mockFetch(staticTier)
   await renderAt('/segments')
   const midyear = await screen.findByRole('radio', { name: 'Midyear' })
-  expect(midyear).toBeDisabled()
-  expect(midyear).toHaveAccessibleDescription('Midyear: not asked')
-})
-
-test('a disabled year says why in view, and points to the reason (F6)', async () => {
-  mockFetch(staticTier)
-  await renderAt('/')
-  await screen.findByText(/^Mean score, 0–10/)
-  const midyear = screen.getByRole('radio', { name: 'Midyear' })
   expect(midyear).toBeDisabled()
   // The reason sits on the Year label's own line (G14).
   expect(midyear).toHaveAccessibleDescription('Midyear: not asked')
@@ -903,7 +997,7 @@ test('the chart header: the state in the subtitle, the key, and a toolbar — Sh
   mockFetch(staticTier)
   const router = await renderAt('/')
   // The subtitle carries the state, in the controls' words.
-  await screen.findByText('Mean score, 0–10 · 2023 · all countries · highest first')
+  await screen.findByText('Mean score, 0–10 · 2024 · all countries · highest first')
   const figure = screen.getByRole('figure')
   // The key: the mark and its interval, by name.
   expect(within(figure).getByText('mean')).toBeInTheDocument()
@@ -977,15 +1071,15 @@ function stubViewport(matcher: (query: string) => boolean) {
   }))
 }
 
-test('on a phone: the question and the year, then one line with Options; the sheet holds Show and Countries (ADR-0029)', async () => {
+test('on a phone: the question, then one line with Options; the sheet holds Show and Countries (ADR-0029)', async () => {
   stubViewport((query) => query.includes('40rem'))
   mockFetch(staticTier)
   const router = await renderAt('/')
   // The subtitle leaves to the summary line what it says (G3).
-  await screen.findByText('Mean score, 0–10 · 2023')
-  // No fold: the bar holds the question and the year alone.
+  await screen.findByText('Mean score, 0–10 · 2024')
+  // No fold: the bar holds the question alone.
   expect(screen.queryByText(/More options/)).toBeNull()
-  expect(barLabels()).toEqual(['Question', 'Year'])
+  expect(barLabels()).toEqual(['Question'])
   // The chart's header holds no toolbar row on a phone (G3): its controls
   // and its links wait in the sheet, its key reads with the column labels.
   const figure = screen.getByRole('figure')
@@ -1069,7 +1163,7 @@ test('on a phone the secondary three nav items collapse behind "More" (type unch
 test('one /health per page load: an API-only view warms the instance with the boot check itself (H18)', async () => {
   const atlasCalls = mockFetch(staticTier)
   await renderAt('/')
-  await screen.findAllByText(/rate their own lives/)
+  await screen.findAllByText(/rated their own lives/)
   await waitFor(() => expect(atlasCalls.filter((url) => url.endsWith('/health'))).toHaveLength(1))
   cleanup()
 

@@ -80,7 +80,7 @@ describe('index.html (H7)', () => {
     expect(preloads.map((link) => link.getAttribute('href'))).toEqual([
       '/data/meta.json',
       '/data/variables.json',
-      '/data/v1/sfi/Y1/mean_by-country_code.json',
+      '/data/v1/sfi/Y2/mean_by-country_code.json',
     ])
     for (const link of preloads) expect(link.getAttribute('crossorigin')).toBe('')
   })

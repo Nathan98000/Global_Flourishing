@@ -55,18 +55,20 @@ const chartRegion = (page: Page) =>
 // bare measure name also labels the question picker's button.
 const caption = (page: Page) => page.locator('figcaption')
 
-test('1 — Atlas: change the question through the picker and the year, share the URL, reload reproduces it', async ({
+test('1 — Atlas: 2024 alone; change the question through the picker and the order, share the URL, reload reproduces it', async ({
   page,
   browser,
 }) => {
   await page.goto('/')
   await expect(caption(page).getByText('Secure Flourishing Index', { exact: true })).toBeVisible()
-  // The subtitle carries the rest, wave last (§7).
+  // The subtitle carries the rest, the year among it (§7) — 2024, the
+  // page's one year: there is no Year to choose (ADR-0037).
   await expect(
-    caption(page).getByText('Mean score, 0–10 · 2023 · all countries · highest first', {
+    caption(page).getByText('Mean score, 0–10 · 2024 · all countries · highest first', {
       exact: true,
     }),
   ).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Year' })).toHaveCount(0)
 
   // One question picker (ADR-0029): the question bar's button opens the
   // panel — browse a topic, pick a question — and a pick closes it.
@@ -79,32 +81,32 @@ test('1 — Atlas: change the question through the picker and the year, share th
     .click()
   await expect(picker).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Question: Happiness — change' })).toBeVisible()
-  await page.getByRole('group', { name: 'Year' }).getByText('2024', { exact: true }).click()
+  await page.getByRole('button', { name: 'Sort: Mean, highest first' }).click()
   await expect(caption(page).getByText('Happiness', { exact: true })).toBeVisible()
-  await expect(caption(page).getByText(/· 2024/)).toBeVisible()
+  await expect(caption(page).getByText(/· 2024 .*· lowest first$/)).toBeVisible()
 
   const shared = page.url()
   expect(shared).toContain('outcome=HAPPY')
-  expect(shared).toContain('wave=Y2')
+  expect(shared).toContain('dir=asc')
 
   // Reload reproduces the view…
   await page.reload()
   await expect(caption(page).getByText('Happiness', { exact: true })).toBeVisible()
-  await expect(caption(page).getByText(/· 2024/)).toBeVisible()
+  await expect(caption(page).getByText(/· 2024 .*· lowest first$/)).toBeVisible()
 
   // …and so does pasting the URL into a fresh browser context.
   const context = await browser.newContext()
   const second = await context.newPage()
   await second.goto(shared)
   await expect(caption(second).getByText('Happiness', { exact: true })).toBeVisible()
-  await expect(caption(second).getByText(/· 2024/)).toBeVisible()
+  await expect(caption(second).getByText(/· 2024 .*· lowest first$/)).toBeVisible()
   // The address bar stays canonical: defaults never reach the URL (§2.2).
-  await expect(second).toHaveURL(/\?outcome=HAPPY&wave=Y2$/)
+  await expect(second).toHaveURL(/\?outcome=HAPPY&dir=asc$/)
   await context.close()
 
   // Back returns to the previous state (the URL is the state).
   await page.goBack()
-  await expect(caption(page).getByText(/· 2023/)).toBeVisible()
+  await expect(caption(page).getByText(/· 2024 .*· highest first$/)).toBeVisible()
   await expect(caption(page).getByText('Happiness', { exact: true })).toBeVisible()
 
   // A control moved: the URL changes, the page stays put (ADR-0016) — and
@@ -172,7 +174,7 @@ test('1 — Atlas: change the question through the picker and the year, share th
   // the nav takes it, and its year, to the pages that can show it —
   // Change opens on Happiness.
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/?outcome=HAPPY&wave=Y2')
+  await page.goto('/?outcome=HAPPY')
   const nav = page.getByRole('navigation', { name: 'Main' })
   await expect(nav.getByRole('link', { name: 'Segments', exact: true })).toHaveAttribute(
     'href',
@@ -209,7 +211,7 @@ test('2 — Codebook: reached from Methods, search, open the entry, chart it, re
   await page.getByRole('link', { name: 'Chart this →' }).click()
   await expect(page).toHaveURL(/outcome=ATTEND_SVCS/)
   await expect(caption(page).getByText('Service attendance', { exact: true })).toBeVisible()
-  await expect(caption(page).getByText(/· 2023/)).toBeVisible()
+  await expect(caption(page).getByText(/· 2024/)).toBeVisible()
 
   // The question is on the page, not behind a button (decision 3), and
   // since §9 the sentence stands alone — no mini-label above it.
@@ -259,7 +261,7 @@ test('4 — CSV export downloads from the chart header’s Download menu with th
   // server response).
   await page.goto('/?outcome=HAPPY')
   await expect(caption(page).getByText('Happiness', { exact: true })).toBeVisible()
-  await expect(caption(page).getByText(/· 2023/)).toBeVisible()
+  await expect(caption(page).getByText(/· 2024/)).toBeVisible()
 
   // One "Download" in the chart's header (ADR-0029): CSV, then PNG.
   await page.getByRole('button', { name: 'Download', exact: true }).click()
@@ -267,7 +269,7 @@ test('4 — CSV export downloads from the chart header’s Download menu with th
   await page.getByRole('button', { name: 'Download CSV' }).click()
   const download = await downloadPromise
   // The name in words (ADR-0016): display name, view, wave — no code, no version.
-  expect(download.suggestedFilename()).toBe('flourish-atlas_happiness_by-country_2023.csv')
+  expect(download.suggestedFilename()).toBe('flourish-atlas_happiness_by-country_2024.csv')
 
   const body = await streamToString(download)
   expect(body).toContain('# data_version: synthetic.0.0.1')
@@ -311,7 +313,7 @@ test('6 — with the API blocked at the network level, the Atlas, Change and US 
   await page.goto('/')
   // The chart renders from the static tier…
   await expect(caption(page).getByText('Secure Flourishing Index', { exact: true })).toBeVisible()
-  await expect(caption(page).getByText(/· 2023/)).toBeVisible()
+  await expect(caption(page).getByText(/· 2024/)).toBeVisible()
   await expect(chartRegion(page)).toBeVisible()
   // …and once the health check has failed twice (H6), the nav marks the
   // page that needs the live service, the reason in its link's name.
@@ -1391,7 +1393,7 @@ test('13 — a phone: the chart on the first screen; pick a question, reverse th
   const firstDot = page.locator('main figure [data-chart] svg circle').first()
   await expect(firstDot).toBeVisible()
   expect((await firstDot.boundingBox())!.y).toBeLessThanOrEqual(640)
-  // The question bar: the question and the year; the picker is a sheet.
+  // The question bar: the question alone; the picker is a sheet.
   await page.getByRole('button', { name: 'Question: Secure Flourishing Index — change' }).click()
   const picker = page.getByRole('dialog', { name: 'Question' })
   await picker.getByRole('searchbox').fill('happi')

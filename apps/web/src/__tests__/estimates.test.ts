@@ -78,11 +78,11 @@ describe('the Atlas Distribution with no countries chosen (F9)', () => {
     const parsed = parseAtlasSearch({ outcome: 'HAPPY', stat: 'distribution' })
     expect(parsed.countries).toEqual([])
     expect(staticPathFor(atlasRequest(parsed, happyVariable), context)).toBe(
-      'v1/HAPPY/Y1/distribution_by-country_code.json',
+      'v1/HAPPY/Y2/distribution_by-country_code.json',
     )
     expect(
       staticPathFor(atlasRequest({ ...parsed, stat: undefined }, happyVariable), context),
-    ).toBe('v1/HAPPY/Y1/mean_by-country_code.json')
+    ).toBe('v1/HAPPY/Y2/mean_by-country_code.json')
   })
 })
 

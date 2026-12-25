@@ -61,15 +61,24 @@ describe('atlas search', () => {
   })
 
   test('a full URL round-trips exactly', () => {
-    const raw = parseSearchString('?outcome=HAPPY&wave=Y2&countries=1,22&dir=asc')
+    const raw = parseSearchString('?outcome=HAPPY&countries=1,22&dir=asc')
     const search = parseAtlasSearch(raw)
     expect(search.outcome).toBe('HAPPY')
-    expect(search.wave).toBe('Y2')
     expect(search.countries).toEqual([1, 22])
     expect(search.dir).toBe('asc')
     const serialized = stringifySearch(atlasSearchParams(search))
-    expect(serialized).toBe('?outcome=HAPPY&wave=Y2&dir=asc&countries=1%2C22')
+    expect(serialized).toBe('?outcome=HAPPY&dir=asc&countries=1%2C22')
     expect(parseAtlasSearch(parseSearchString(serialized))).toEqual(search)
+  })
+
+  test('the URL names no year (ADR-0037): an old wave=Y2 is dropped in silence, another year reported', () => {
+    const search = parseAtlasSearch(parseSearchString('?outcome=HAPPY&wave=Y2'))
+    expect('wave' in search).toBe(false)
+    expect(search.invalid).toBeUndefined()
+    expect(stringifySearch(atlasSearchParams(search))).toBe('?outcome=HAPPY')
+    for (const wave of ['Y1', 'MY']) {
+      expect(parseAtlasSearch(parseSearchString(`?wave=${wave}`)).invalid).toEqual(['wave'])
+    }
   })
 
   test('an old A–Z link (sort=name) opens the value order, its dir dropped, no notice (ADR-0029)', () => {
@@ -95,7 +104,6 @@ describe('atlas search', () => {
 
   test('invalid values degrade to defaults and are reported, not thrown', () => {
     const search = parseAtlasSearch({ wave: 'Y9', sort: 'pie', countries: 'x,y' })
-    expect(search.wave).toBe('Y1')
     expect(search.sort).toBe('estimate')
     expect(search.countries).toEqual([])
     expect(search.invalid).toEqual(['wave', 'sort', 'countries'])
@@ -103,7 +111,7 @@ describe('atlas search', () => {
     // typed), so any re-parse — including the router's own URL
     // normalization — recomputes the SAME full notice (F5)…
     const serialized = stringifySearch(atlasSearchParams(search))
-    expect(serialized).toBe('?wave=Y9&sort=pie&countries=x%2Cy')
+    expect(serialized).toBe('?sort=pie&countries=x%2Cy&wave=Y9')
     expect(parseAtlasSearch(parseSearchString(serialized)).invalid).toEqual([
       'wave',
       'sort',
@@ -114,8 +122,8 @@ describe('atlas search', () => {
       stringifySearch(atlasSearchParams({ ...search, invalid: undefined, invalidRaw: undefined })),
     ).toBe('')
     // …an explicit new value for one control drops only that leftover…
-    expect(stringifySearch(atlasSearchParams({ ...search, wave: 'Y2' }))).toBe(
-      '?wave=Y2&sort=pie&countries=x%2Cy',
+    expect(stringifySearch(atlasSearchParams({ ...search, countries: [22] }))).toBe(
+      '?sort=pie&countries=22&wave=Y9',
     )
     // …and a forged ?invalid=wave cannot conjure a notice (the parser
     // recomputes it from the actual params).
@@ -151,10 +159,12 @@ describe('atlas search', () => {
     const request = atlasRequest(search, happyVariable)
     expect(request).toEqual({
       outcome: 'HAPPY',
-      wave: 'Y1',
+      wave: 'Y2',
       stat: 'mean',
       by: ['country_code'],
     })
+    // Another page reads the same by-country file at its own year.
+    expect(atlasRequest(search, happyVariable, 'Y1').wave).toBe('Y1')
     expect(atlasRequest({ ...search, stat: 'distribution' }, happyVariable).stat).toBe(
       'distribution',
     )

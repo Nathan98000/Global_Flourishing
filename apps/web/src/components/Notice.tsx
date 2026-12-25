@@ -14,14 +14,17 @@ export const INVALID_LINK =
 export function InvalidParamsNotice({
   invalid,
   onDismiss,
+  message = INVALID_LINK,
 }: {
   invalid: string[] | undefined
   onDismiss: () => void
+  /** Why, where the page can say it in plainer words. */
+  message?: string
 }) {
   if (!invalid || invalid.length === 0) return null
   return (
     <p className={styles.notice} role="status" data-params={invalid.join(',')}>
-      {INVALID_LINK}{' '}
+      {message}{' '}
       <button type="button" className={styles.dismiss} onClick={onDismiss}>
         Dismiss
       </button>

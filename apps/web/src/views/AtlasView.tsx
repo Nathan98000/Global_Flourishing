@@ -1,15 +1,15 @@
-// Atlas (§2.5): pick a measure and a wave, see ranked dots/bars or the
-// distribution — CI on every value, n in the CSV, the question on
-// the page, weight and suppression rule in plain words under the chart,
-// coverage on Y2/MY, the URL carrying all of it. Statistics come from
+// Atlas (§2.5): pick a measure, see its 2024 answers (the one year the
+// page shows — ADR-0037) as ranked dots/bars or the distribution — CI on
+// every value, n in the CSV, the question on the page, the URL carrying
+// all of it. Statistics come from
 // the server; this view only chooses, filters and renders.
 
-import { getRouteApi } from '@tanstack/react-router'
+import { Link, getRouteApi } from '@tanstack/react-router'
 import { useMemo, type ReactNode } from 'react'
 import { useEstimates } from '../api/estimates'
 import { NetworkError } from '../api/errors'
 import { useBootStatus, useHealth, useMeta } from '../api/meta'
-import type { Stat } from '../api/types'
+import { isWave, type Stat, type VariableSummary } from '../api/types'
 import { useVariable, useVariables } from '../api/variables'
 import { ChartFigure, type CsvExport } from '../charts/ChartFigure'
 import { ChartKey } from '../charts/ChartKey'
@@ -36,10 +36,9 @@ import { formatCount } from '../format'
 import { defaultLevel, groupValueLabel, outcomeLevels, scaleSubtitle } from '../labels'
 import { DEFAULT_DIR, reversed, sortAtlasRows } from '../sortRows'
 import { searchNavigation } from '../state/navigate'
-import { useNearestAskedYear, withMovedYear } from '../state/nearestYear'
-import { atlasRequest, atlasSearchParams, type AtlasSearch } from '../state/search'
+import { ATLAS_WAVE, atlasRequest, atlasSearchParams, type AtlasSearch } from '../state/search'
 import { NARROW_VIEWPORT, useMediaQuery } from '../useMediaQuery'
-import { WAVE_CHIPS, WAVE_TITLES, yearNote, yearReason } from '../waves'
+import { WAVE_NAMES, WAVE_TITLES } from '../waves'
 import styles from './AtlasView.module.css'
 import {
   countOf,
@@ -54,6 +53,12 @@ import {
 } from './viewState'
 
 const route = getRouteApi('/')
+
+/** The page's one year, in words. */
+const YEAR = WAVE_TITLES[ATLAS_WAVE] ?? ATLAS_WAVE
+
+const askedThisYear = (variable: VariableSummary): boolean =>
+  variable.waves_available.includes(ATLAS_WAVE)
 
 export function AtlasView() {
   const search = route.useSearch()
@@ -104,15 +109,9 @@ export function AtlasView() {
   const binLabel = (level: number) => levels.find((entry) => entry.value === level)?.label
   const derivedBins = variable?.is_derived && levels.length > 0
 
-  // A link's year the question wasn't asked in opens the nearest one it
-  // was, with the link notice (H14) — no request for the year it lacks.
-  const yearMove = useNearestAskedYear(
-    search.wave,
-    chartable ? variable.waves_available : undefined,
-    (wave) =>
-      void navigate(searchNavigation(atlasSearchParams({ ...search, wave }), { replace: true })),
-  )
-  const yearAsked = chartable && variable.waves_available.includes(search.wave)
+  // A link's question not asked in 2024 has nothing to show here: the
+  // page says so — no request for a year it lacks.
+  const yearAsked = chartable && askedThisYear(variable)
   const request = yearAsked
     ? atlasRequest(medianOffline ? { ...search, stat: undefined } : search, variable)
     : null
@@ -127,9 +126,7 @@ export function AtlasView() {
   // never A–Z (G10).
   const numericDistribution = stat === 'distribution' && !allAnswers
   const orderEstimates = useEstimates(
-    yearAsked && numericDistribution
-      ? atlasRequest({ ...search, countries: [], stat: undefined }, variable)
-      : null,
+    yearAsked && numericDistribution ? atlasRequest({ outcome: search.outcome }, variable) : null,
   )
   const orderRows = orderEstimates.data?.response.rows
   const valueOrder = useMemo(
@@ -229,15 +226,9 @@ export function AtlasView() {
   }
 
   const handlePick = ({ outcome }: { outcome: string }) => {
-    const target = variables.data.byName[outcome]
-    const wave =
-      target && !target.waves_available.includes(search.wave)
-        ? (target.waves_available[0] as AtlasSearch['wave'] | undefined)
-        : search.wave
     setSearch({
       outcome,
       topic: undefined,
-      wave: wave ?? search.wave,
       stat: undefined,
       level: undefined,
       invalid: undefined,
@@ -246,14 +237,15 @@ export function AtlasView() {
   }
 
   const countryCount = meta.data.meta.countries.length
-  const waveOptions: RadioOption<AtlasSearch['wave']>[] = meta.data.meta.waves.map((wave) => ({
-    value: wave as AtlasSearch['wave'],
-    label: WAVE_CHIPS[wave] ?? wave,
-    disabled: variable ? !variable.waves_available.includes(wave) : false,
-  }))
-  // Why a year is unavailable, or what Midyear is: under the whole bar.
-  const yearNoteText = yearNote(waveOptions)
-  const yearReasonText = yearReason(waveOptions)
+  // The questions the page can show: those asked in 2024 — and a link's
+  // own, so the button names it.
+  const questions = variables.data.list.filter(
+    (candidate) => askedThisYear(candidate) || candidate.name === search.outcome,
+  )
+  // An old link to a year the page no longer shows, its only fault.
+  const otherYearAsked = search.invalid?.length === 1 && isWave(search.invalidRaw?.['wave'])
+  // The year a question the page can't show was asked, for Segments.
+  const otherYear = variable?.waves_available[0]
 
   const statOptions: RadioOption<string>[] | null =
     variable && variable.scale_type === 'scale_0_10'
@@ -274,10 +266,9 @@ export function AtlasView() {
             ]
           : null
 
-  // The title is the measure alone; the wave clause rides last in the
+  // The title is the measure alone; the year rides last in the
   // subtitle, which therefore always shows (§7).
   const title = variable?.display_name ?? search.outcome
-  const waveTitle = WAVE_TITLES[search.wave] ?? search.wave
   const subtitleBase =
     stat === 'proportion'
       ? levelLabel
@@ -300,9 +291,9 @@ export function AtlasView() {
   const countriesState = firstFourNeeded
     ? fourWord
     : countriesPhrase(search.countries.length, countryCount)
-  const subtitle = stateLine(subtitleBase, waveTitle, countriesState, ordered && orderState)
+  const subtitle = stateLine(subtitleBase, YEAR, countriesState, ordered && orderState)
   // On a phone the summary line says the countries and the order (G3).
-  const narrowSubtitle = stateLine(subtitleBase, waveTitle)
+  const narrowSubtitle = stateLine(subtitleBase, YEAR)
   // The distribution's four countries, said in the header (ADR-0024: no
   // line under the chart).
   const distributionHint =
@@ -339,7 +330,7 @@ export function AtlasView() {
   const exportName: ExportName = {
     measure: title,
     view: 'By country',
-    waves: WAVE_CHIPS[search.wave] ?? search.wave,
+    waves: YEAR,
   }
   // The CSV is the chart's own rows (G8): the countries chosen, in the
   // chart's order, each code followed by its words — whichever tier
@@ -357,9 +348,8 @@ export function AtlasView() {
         }
 
   // Statistic, Order, Countries and Answer level fold into a
-  // disclosure under 40rem (§8), Topic + search first inside it; Measure
-  // and Wave stay visible so the chart starts within the first phone
-  // screen.
+  // disclosure under 40rem (§8); the question stays visible, so the
+  // chart starts within the first phone screen.
   const countryFilter = (
     <CountryFilter
       countries={meta.data.meta.countries}
@@ -436,20 +426,25 @@ export function AtlasView() {
         {/* What you can see, then what to do (F18). */}
         <span className={styles.deckLong}>
           How people in{' '}
-          <span className={styles.deckCount}>{formatCount(countryCount)} countries</span> rate their
-          own lives, from the Global Flourishing Study (2023&ndash;2024). Choose a question to
-          compare countries.
+          <span className={styles.deckCount}>{formatCount(countryCount)} countries</span> rated
+          their own lives in {YEAR}, from the Global Flourishing Study. Choose a question to compare
+          countries.
         </span>
         <span className={styles.deckShort}>
           How people in{' '}
-          <span className={styles.deckCount}>{formatCount(countryCount)} countries</span> rate their
-          own lives. Choose a question to compare them.
+          <span className={styles.deckCount}>{formatCount(countryCount)} countries</span> rated
+          their own lives in {YEAR}. Choose a question to compare them.
         </span>
       </p>
       <InvalidParamsNotice
-        invalid={withMovedYear(search.invalid, yearMove.moved)}
+        // With no answers this year, the page's own words say it.
+        invalid={otherYearAsked && chartable && !yearAsked ? undefined : search.invalid}
+        message={
+          otherYearAsked
+            ? `This page shows ${YEAR} answers only; the link asked for another year.`
+            : undefined
+        }
         onDismiss={() => {
-          yearMove.dismiss()
           void navigate(
             searchNavigation(
               atlasSearchParams({ ...search, invalid: undefined, invalidRaw: undefined }),
@@ -464,30 +459,24 @@ export function AtlasView() {
           mean.
         </StatusNotice>
       )}
-      {/* The question bar (ADR-0029): what, then when and where. */}
+      {/* The question bar (ADR-0029): what, then where. */}
       <div className={styles.questionBar} data-bar="question">
         <QuestionPicker
           variant="field"
           label="Question"
-          variables={variables.data.list}
-          wave={search.wave}
+          variables={questions}
+          wave={ATLAS_WAVE}
+          unavailable={(candidate) =>
+            askedThisYear(candidate) ? undefined : `Not asked in ${YEAR}`
+          }
+          noMatchNote={`This page lists the questions asked in ${YEAR}; Segments has the other years too.`}
           value={search.outcome}
           topic={search.topic}
           onPick={(outcome) => handlePick({ outcome })}
         />
-        <RadioRow
-          legend="Year"
-          name="wave"
-          options={waveOptions}
-          value={search.wave}
-          onChange={(wave) => setSearch({ wave })}
-          note={yearReasonText}
-          noteBeside
-        />
-        {yearNoteText && <p className={styles.barNote}>{yearNoteText}</p>}
         {!narrow && countryFilter}
       </div>
-      {narrow && chartable && (
+      {narrow && yearAsked && (
         <OptionsSheet summary={phoneSummary}>
           {chartControls(
             false,
@@ -510,6 +499,22 @@ export function AtlasView() {
               ? `The link asked for “${search.outcome}”, which isn't in this release's codebook — `
               : `“${search.outcome}” can't be charted (its codebook entry says why) — `}
             pick a topic and measure above, or search all the measures.
+          </p>
+        </EmptyState>
+      ) : !yearAsked ? (
+        <EmptyState title={`No ${YEAR} answers for “${title}”`}>
+          <p>
+            This page shows {YEAR} answers only.{' '}
+            {otherYear === undefined ? (
+              'Choose another question above.'
+            ) : (
+              <>
+                <Link to="/segments" search={{ outcome: search.outcome, wave: otherYear } as never}>
+                  See its answers from {WAVE_NAMES[otherYear] ?? otherYear} on Segments
+                </Link>
+                , or choose another question above.
+              </>
+            )}
           </p>
         </EmptyState>
       ) : (
@@ -562,7 +567,7 @@ export function AtlasView() {
                     ? `${summarizeExtremes(
                         displayRows.filter((row) => row.level === activeLevel),
                         meta.data.meta,
-                        `${title}: the share giving each of ${levels.length} answers (${levels.map((entry) => entry.label).join(', ')}) in each of ${countryOrder.length} countries, ${waveTitle}. Answering “${levelLabel ?? activeLevel}”:`,
+                        `${title}: the share giving each of ${levels.length} answers (${levels.map((entry) => entry.label).join(', ')}) in each of ${countryOrder.length} countries, ${YEAR}. Answering “${levelLabel ?? activeLevel}”:`,
                       )} ${CSV_SENTENCE}`
                     : stat === 'distribution'
                       ? // The four countries drawn, in their order, with

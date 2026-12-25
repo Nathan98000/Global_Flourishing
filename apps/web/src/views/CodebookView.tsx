@@ -13,6 +13,7 @@ import { ErrorState } from '../components/ErrorState'
 import { InvalidParamsNotice } from '../components/Notice'
 import { Skeleton } from '../components/Skeleton'
 import { formatCount } from '../format'
+import { chartLink } from '../state/chartLink'
 import { searchNavigation } from '../state/navigate'
 import { codebookSearchParams, type CodebookSearch } from '../state/search'
 import { scaleTypeName, topicName } from '../topics'
@@ -225,13 +226,8 @@ export function CodebookView() {
                   <td className={styles.chartCell}>
                     {variable.servable ? (
                       <Link
-                        to="/"
-                        search={
-                          {
-                            outcome: variable.name,
-                            wave: variable.waves_available[0] ?? 'Y1',
-                          } as never
-                        }
+                        to={chartLink(variable).to}
+                        search={chartLink(variable).search as never}
                       >
                         {/* Named by its question (H16): 161 links, each its own,
                             the visible words leading the name. */}

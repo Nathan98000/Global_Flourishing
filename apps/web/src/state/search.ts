@@ -166,7 +166,6 @@ export interface AtlasSearch {
   /** Topic (catalog family) mid-selection; absent = the outcome's own
    * family, so a shared link that names only the measure infers it. */
   topic?: string
-  wave: Wave
   /** Absent = the variable's server-declared default_stat. */
   stat?: Stat
   /** Always by value (an old link's `name` reads so too, ADR-0029). */
@@ -180,21 +179,26 @@ export interface AtlasSearch {
   invalidRaw?: RawParams
 }
 
+/** The one year the Atlas shows, 2024 (ADR-0037): its page has no Year
+ * control and its URL names no year. */
+export const ATLAS_WAVE: Wave = 'Y2'
+
 export const ATLAS_DEFAULTS = {
   outcome: 'sfi',
-  wave: 'Y1' as Wave,
   sort: 'estimate' as const,
   countries: [] as number[],
 }
 
 export function parseAtlasSearch(raw: Raw): AtlasSearch {
   const collect = new Collector()
+  // An old link's year: 2024 is what the page shows, so it is dropped in
+  // silence; any other is reported (ADR-0037).
+  collect.take('wave', raw, parseEnum(ATLAS_WAVE), ATLAS_WAVE)
   // Optional keys are set explicitly (undefined when absent or invalid):
   // the router merges re-parsed state over the raw input, and only a
   // present-but-undefined key overrides a rejected raw value there.
   const search: AtlasSearch = {
     outcome: collect.take('outcome', raw, parseName, ATLAS_DEFAULTS.outcome),
-    wave: collect.take('wave', raw, parseWave, ATLAS_DEFAULTS.wave),
     sort: collect.take('sort', raw, parseOrder('estimate', 'estimate'), ATLAS_DEFAULTS.sort),
     dir: askedByName(raw, 'sort')
       ? undefined
@@ -213,7 +217,6 @@ export function atlasSearchParams(search: Partial<AtlasSearch>): Record<string, 
     {
       outcome: search.outcome === ATLAS_DEFAULTS.outcome ? undefined : search.outcome,
       topic: search.topic,
-      wave: search.wave === ATLAS_DEFAULTS.wave ? undefined : search.wave,
       stat: search.stat,
       sort: search.sort === ATLAS_DEFAULTS.sort ? undefined : search.sort,
       dir: search.dir === DEFAULT_DIR ? undefined : search.dir,
@@ -224,15 +227,17 @@ export function atlasSearchParams(search: Partial<AtlasSearch>): Record<string, 
   )
 }
 
-/** The /v1 query this view makes (country selection filters client-side). */
+/** The /v1 query this view makes (country selection filters client-side).
+ * Another page asks with its own year for the same by-country file. */
 export function atlasRequest(
-  search: AtlasSearch,
+  search: Pick<AtlasSearch, 'outcome' | 'stat'>,
   variable: VariableSummary | undefined,
+  wave: Wave = ATLAS_WAVE,
 ): AggregateRequest {
   const stat = search.stat ?? (variable?.default_stat as Stat | undefined) ?? 'mean'
   return {
     outcome: search.outcome,
-    wave: search.wave,
+    wave,
     // A categorical question's distribution is its share at every answer:
     // the proportion response, which carries every level for every
     // country (ADR-0025) — static, and the same numbers.

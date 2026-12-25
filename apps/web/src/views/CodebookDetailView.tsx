@@ -15,6 +15,7 @@ import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { Skeleton } from '../components/Skeleton'
 import { formatCount, formatPercent } from '../format'
+import { chartLink } from '../state/chartLink'
 import { WAVE_CHIPS, WAVE_NAMES } from '../waves'
 import { topicName } from '../topics'
 import styles from './CodebookDetailView.module.css'
@@ -227,8 +228,8 @@ export function CodebookDetailView() {
         <p>
           <Link
             className={styles.chartThis}
-            to="/"
-            search={{ outcome: detail.name, wave: detail.waves_available[0] ?? 'Y1' } as never}
+            to={chartLink(detail).to}
+            search={chartLink(detail).search as never}
           >
             Chart this →
           </Link>

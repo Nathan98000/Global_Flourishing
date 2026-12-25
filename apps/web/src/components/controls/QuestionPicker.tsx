@@ -262,6 +262,9 @@ interface Common {
   /** A topic (catalog family) to open the browse column on — an old
    * link's `topic`; absent, the chosen question's own. */
   topic?: string
+  /** Said after "No question matches", where the list leaves questions
+   * out (the Atlas's, ADR-0037). */
+  noMatchNote?: string
 }
 
 interface SingleProps extends Common {
@@ -762,7 +765,11 @@ function Panel(
               {flat.length === 1 ? '1 question matches' : `${flat.length} questions match`}
             </p>
           )}
-          {needle && flat.length === 0 && <p className={styles.none}>No question matches</p>}
+          {needle && flat.length === 0 && (
+            <p className={styles.none}>
+              No question matches{props.noMatchNote ? `. ${props.noMatchNote}` : ''}
+            </p>
+          )}
           {sections.map((section, index) => (
             <div
               key={section.title ?? index}

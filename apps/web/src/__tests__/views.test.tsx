@@ -138,8 +138,8 @@ describe('the Atlas Distribution, no countries chosen (F9)', () => {
       '/data/meta.json': meta,
       '/data/variables.json': { variables: [happyVariable, sfiVariable] },
       '/data/v1/HAPPY/variable.json': happyDetail,
-      '/data/v1/HAPPY/Y1/mean_by-country_code.json': mean,
-      '/data/v1/HAPPY/Y1/distribution_by-country_code.json': distribution,
+      '/data/v1/HAPPY/Y2/mean_by-country_code.json': mean,
+      '/data/v1/HAPPY/Y2/distribution_by-country_code.json': distribution,
     }
     vi.stubGlobal(
       'fetch',

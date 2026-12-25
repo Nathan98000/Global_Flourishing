@@ -30,7 +30,8 @@ see [Verified against R](#verified-against-r) below).
   **Download**. On a phone the toolbar's controls and links sit in the
   **Options** sheet, and the key on the row of labels over the chart.
   What is shown (the question, the year, the countries) sits in the
-  question bar above the chart.
+  question bar above the chart. The Atlas shows 2024 only; Segments has
+  every year.
 - **Hover over** (or tap) any dot, bar, state or cell for its card: what
   it is, its value in words (a mean, a median or a share), its CI
   written as `95% CI: [low, high]`, and how many people in the sample it

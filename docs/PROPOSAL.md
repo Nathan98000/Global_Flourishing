@@ -141,7 +141,7 @@ A 60-line prototype (blank → NaN, sentinel codes → NaN, mean of the 12 SFI i
 
 | View | What it shows | Phase |
 |---|---|---|
-| **Atlas** | Choose a variable; see a ranked bar chart by country, with CI, n, weight, and question wording (the world map was dropped in the September 2026 design pass — ADR-0016: too few countries for a map to inform). Toggle Wave 1 / Midyear / Wave 2. | 4 |
+| **Atlas** | Choose a variable; see a ranked bar chart by country, with CI, n, weight, and question wording (the world map was dropped in the September 2026 design pass — ADR-0016: too few countries for a map to inform). 2024 only since December 2026 (ADR-0037); before that, a toggle of Wave 1 / Midyear / Wave 2. | 4 |
 | **Breakdowns** | Outcome × demographic, small multiples by country; sortable; suppression indicators (shown as **Segments** since September 2026 — ADR-0017). | 4 |
 | **Codebook** | Searchable variable catalog with families, wording, labels, waves, missingness; "chart this" link. | 4 |
 | **Compare** | 2–5 countries or segments across the six SFI domains (dumbbell / radar) and any chosen items (retired in September 2026 — ADR-0017: a single-country split is what Segments does). | 5 |
