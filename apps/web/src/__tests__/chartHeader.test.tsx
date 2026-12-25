@@ -1,6 +1,6 @@
 // The chart's header (G4): the title and subtitle at full width, then one
 // toolbar row — the page's controls, then the key, how to read the chart
-// and the downloads — then anything too long for that row.
+// and the downloads.
 
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
@@ -13,7 +13,7 @@ function follows(a: Element, b: Element): boolean {
 }
 
 describe('ChartFigure header', () => {
-  test('title, then the toolbar row (controls, key, links), then the line under it', () => {
+  test('title, then the toolbar row (controls, key, links)', () => {
     render(
       <ChartFigure
         title="Life evaluation today and Feelings about household income"
@@ -21,7 +21,6 @@ describe('ChartFigure header', () => {
         ariaLabel="A chart"
         toolbar={<button type="button">Straight-line</button>}
         chartKey={<ChartKey mark="dot" label="mean" ciLevel={0.95} />}
-        afterToolbar={<span>Adjust for who answered in each state</span>}
       >
         <svg />
       </ChartFigure>,
@@ -31,15 +30,12 @@ describe('ChartFigure header', () => {
     const key = screen.getByText('mean')
     const howTo = screen.getByRole('link', { name: 'How to read this chart' })
     const download = screen.getByRole('button', { name: /Download/ })
-    const after = screen.getByText('Adjust for who answered in each state')
     // The title is not inside the toolbar's row: nothing sits beside it.
     expect(title.closest('[data-toolbar]')).toBeNull()
     expect(follows(title, control)).toBe(true)
     expect(follows(control, key)).toBe(true)
     expect(follows(key, howTo)).toBe(true)
     expect(follows(howTo, download)).toBe(true)
-    expect(follows(download, after)).toBe(true)
-    expect(after.closest('[data-toolbar]')).toBeNull()
   })
 })
 

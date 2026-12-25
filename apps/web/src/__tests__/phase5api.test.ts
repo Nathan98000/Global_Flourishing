@@ -15,7 +15,7 @@ import {
   type ChangeRequest,
 } from '../api/change'
 import { ApiError } from '../api/errors'
-import { adjustedWeightsExist, canonicalStatesParams, fetchStates } from '../api/states'
+import { canonicalStatesParams, fetchStates } from '../api/states'
 import { isStat } from '../api/types'
 import { testResponse, testRow } from '../test-utils/fixtures'
 
@@ -118,19 +118,10 @@ describe('change row kinds', () => {
 })
 
 describe('states requests', () => {
-  test('canonical params; adj rides only when asked', () => {
-    expect(
-      canonicalStatesParams({ outcome: 'sfi', wave: 'Y2', stat: 'mean', adj: true }).toString(),
-    ).toBe('outcome=sfi&wave=Y2&stat=mean&adj=true')
+  test('canonical params', () => {
     expect(canonicalStatesParams({ outcome: 'sfi', wave: 'Y1', stat: 'mean' }).toString()).toBe(
       'outcome=sfi&wave=Y1&stat=mean',
     )
-  })
-
-  test('the adjusted weights exist for every wave but the first', () => {
-    expect(adjustedWeightsExist('Y1')).toBe(false)
-    expect(adjustedWeightsExist('MY')).toBe(true)
-    expect(adjustedWeightsExist('Y2')).toBe(true)
   })
 
   test('fetchStates hits /v1/states', async () => {

@@ -20,10 +20,19 @@ test('the key in the image is the key on the page', () => {
   )
   expect(keyFromFigure(container.querySelector('figure'))).toEqual([
     { glyph: 'dot', label: 'mean', color: 'var(--sfi-happiness)' },
-    { glyph: 'whisker', label: '95% CI', color: 'var(--sfi-happiness)' },
+    { glyph: 'interval', label: '95% CI', color: 'var(--interval-neutral)' },
     { glyph: 'thin-dot', label: '* fewer than 30 people', color: 'var(--sfi-happiness)' },
   ])
   expect(keyFromFigure(null)).toEqual([])
+  // A bar keeps its whisker.
+  const bars = render(
+    <figure>
+      <ChartKey mark="bar" label="share" ciLevel={0.95} />
+    </figure>,
+  )
+  expect(keyFromFigure(bars.container.querySelector('figure')).map((entry) => entry.glyph)).toEqual(
+    ['bar', 'whisker'],
+  )
 })
 
 test('a long subtitle wraps to the image, never past it', () => {

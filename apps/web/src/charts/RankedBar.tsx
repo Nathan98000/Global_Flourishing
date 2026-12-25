@@ -8,8 +8,8 @@
 // Every cell is shown (ADR-0011); a row with no computable interval
 // draws its dot without a whisker, and a missing value reads "—".
 // A keyboard reads the rows one by one (G18, ADR-0032): one tab stop on
-// the chart, ↑ ↓ Home End between rows, the row's card shown on focus;
-// the pointer keeps Plot's own tip. Never fetches.
+// the chart, ↑ ↓ Home End between rows, the row's card shown on focus —
+// the same card a mouse or a tap opens (ADR-0034). Never fetches.
 //
 // The Correlates list (ADR-0018) opts into more: a fixed window (−1 to
 // 1, never fitted, so "far right" means the same number for every
@@ -41,11 +41,13 @@ import {
   GRID,
   INK,
   INK_SECONDARY,
+  INTERVAL_WIDTH,
   MIN_ROWS,
   ROW_HEIGHT,
   SURFACE,
   TIP_OPTIONS,
-  WHISKER,
+  dotStyle,
+  intervalColor,
   isThin,
   plotCI,
   plotValue,
@@ -273,10 +275,7 @@ export function RankedBar({
       const hueOf = (entry: Entry) => (picked(entry) ? INK : colorOf ? colorOf(entry.row) : color)
       // A thin row's mark is hollow: the paper inside a ring in its hue.
       const thinOf = (entry: Entry) => (flagOf ? flagOf(entry.row) : isThin(entry.row))
-      const fillOf = (entry: Entry) => (thinOf(entry) ? SURFACE : hueOf(entry))
-      const ringOf = (entry: Entry) => (thinOf(entry) ? hueOf(entry) : SURFACE)
-      const dotRadius = (entry: Entry) => (thinOf(entry) ? 3.75 : 4.5)
-      const ringWidth = (entry: Entry) => (thinOf(entry) ? 1.5 : 2)
+      const dot = dotStyle(hueOf, thinOf)
       const tip = (entry: Entry) =>
         tipOf
           ? tipOf(entry.row, entry.label)
@@ -384,10 +383,7 @@ export function RankedBar({
               y: 'label',
               x: 'value',
               dy: 11,
-              fill: fillOf,
-              r: dotRadius,
-              stroke: ringOf,
-              strokeWidth: ringWidth,
+              ...dot,
             }),
             // The label on its own line; its value right-aligned.
             Plot.text(entries, {
@@ -412,7 +408,6 @@ export function RankedBar({
               fontWeight: 500,
             }),
             ...ends.marks,
-            ...(interactive ? [] : [pointerTip(entries, tip, lo)]),
             ...referenceMarks(fixedScale.domain),
           ],
         })
@@ -528,8 +523,8 @@ export function RankedBar({
                 y: 'label',
                 x1: (entry: Entry) => entry.ci?.[0],
                 x2: (entry: Entry) => entry.ci?.[1],
-                stroke: WHISKER,
-                strokeWidth: 1.5,
+                stroke: intervalColor(color),
+                strokeWidth: INTERVAL_WIDTH,
                 clip: true,
               },
             ),
@@ -537,10 +532,7 @@ export function RankedBar({
             Plot.dot(valid, {
               y: 'label',
               x: 'value',
-              fill: fillOf,
-              r: dotRadius,
-              stroke: ringOf,
-              strokeWidth: ringWidth,
+              ...dot,
             }),
             Plot.text(entries, {
               y: 'label',
@@ -553,7 +545,6 @@ export function RankedBar({
               fontWeight: 500,
             }),
             ...ends.marks,
-            ...(interactive ? [] : [pointerTip(entries, tip, lo)]),
             ...pinnedTip(
               entries,
               tip,
@@ -628,7 +619,6 @@ export function RankedBar({
             fontSize: valueFontSize,
             fontWeight: 500,
           }),
-          pointerTip(entries, tip, 0),
           ...pinnedTip(
             entries,
             tip,
@@ -712,19 +702,6 @@ function pinnedTip(
       ...TIP_OPTIONS,
       anchor: anchor(entry),
       ariaDescription: PINNED_TIP,
-    }),
-  )
-}
-
-/** Plot's own pointer tip, for charts whose rows are not buttons. */
-function pointerTip(entries: Entry[], tip: (entry: Entry) => string, fallback: number) {
-  return Plot.tip(
-    entries,
-    Plot.pointerY({
-      y: 'label',
-      x: (entry: Entry) => entry.value ?? fallback,
-      title: tip,
-      ...TIP_OPTIONS,
     }),
   )
 }
@@ -867,15 +844,14 @@ function withRowButtons(
     rows.place(button, geometry)
     button.setAttribute('aria-label', nameOf ? nameOf(entry.row, entry.label) : entry.label)
     const show = () => rows.show(button, geometry, tip(entry))
-    const hide = () => rows.hide(button)
     button.addEventListener('pointerenter', show)
-    button.addEventListener('pointerleave', hide)
+    button.addEventListener('pointerleave', rows.hide)
     button.addEventListener('focus', () => {
       focus.active = entry.label
       for (const other of buttons) other.tabIndex = other === button ? 0 : -1
       show()
     })
-    button.addEventListener('blur', hide)
+    button.addEventListener('blur', rows.hide)
     button.addEventListener('click', () => onSelect(entry.row))
     rows.layer.append(button)
     return button

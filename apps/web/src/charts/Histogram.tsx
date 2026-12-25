@@ -16,7 +16,6 @@ import {
   FONT_FAMILY,
   INK,
   INK_SECONDARY,
-  SURFACE,
   TIP_OPTIONS,
   isThin,
   markFill,
@@ -168,19 +167,8 @@ export function Histogram({
             insetLeft: 1,
             insetRight: 1,
           }),
-          // The whisker over a bar: a surface halo, then ink.
-          Plot.ruleX(
-            valid.filter((entry) => entry.ci !== null),
-            {
-              ...facetChannel,
-              x: 'level',
-              y1: (entry: BinEntry) => entry.ci?.[0],
-              y2: (entry: BinEntry) => entry.ci?.[1],
-              stroke: SURFACE,
-              strokeWidth: 4,
-              clip: true,
-            },
-          ),
+          // The whisker over a bar, in ink with no halo: a surface-coloured
+          // one erased the bar's top on a phone's narrow bars (ADR-0034).
           Plot.ruleX(
             valid.filter((entry) => entry.ci !== null),
             {

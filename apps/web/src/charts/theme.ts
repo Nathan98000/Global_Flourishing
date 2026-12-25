@@ -3,7 +3,7 @@
 // chart code. The map's sequential scale is *quantized* onto the seven
 // discrete ramp tokens for the same reason (no interpolation, no
 // resolved colors). Mark metrics follow the dataviz specs: thin bars
-// (≤ 24px), hairline solid grid, 2px surface gaps and rings.
+// (≤ 24px), hairline solid grid, 9px dots on a 3px interval (ADR-0034).
 
 import * as Plot from '@observablehq/plot'
 import type { EstimateRow, ResponseMeta, VariableSummary } from '../api/types'
@@ -59,7 +59,6 @@ export const INK_MUTED = 'var(--ink-muted)'
 export const GRID = 'var(--grid)'
 export const AXIS = 'var(--axis)'
 export const SURFACE = 'var(--surface)'
-export const WHISKER = 'var(--whisker)'
 /** The neutral for "no estimate" and unsurveyed land, and the outline
  * that keeps it apart from the ramp's lowest bin. */
 export const MAP_EMPTY = 'var(--map-empty)'
@@ -147,6 +146,32 @@ export function divergingTint(value: number | null | undefined, extent = 1): str
   return DIVERGING_RAMP[step] ?? 'transparent'
 }
 
+/** A dot's 95% CI is a line this wide (ADR-0034): thick enough to see
+ * past the dot, thinner than it, so the estimate still leads. */
+export const INTERVAL_WIDTH = 3
+
+/** The interval's colour under a dot of `color`: a lighter step of the
+ * teal the page's own marks wear, a neutral under any other hue. */
+export function intervalColor(color: string): string {
+  return color === SERIES[0] ? 'var(--interval)' : 'var(--interval-neutral)'
+}
+
+/** A dot, 9px across as drawn: solid in its hue, or — for an estimate few
+ * people are behind (ADR-0031) — the paper inside a ring in that hue.
+ * `scale: null` draws the radius as given; without it Plot runs the
+ * channel through its own size scale, which drew every dot at 3px. */
+export function dotStyle<Datum>(
+  hueOf: (datum: Datum) => string,
+  thinOf: (datum: Datum) => boolean,
+) {
+  return {
+    r: { value: (datum: Datum) => (thinOf(datum) ? 3.75 : 4.5), scale: null },
+    fill: (datum: Datum) => (thinOf(datum) ? SURFACE : hueOf(datum)),
+    stroke: (datum: Datum) => (thinOf(datum) ? hueOf(datum) : 'none'),
+    strokeWidth: 1.5,
+  } as const
+}
+
 /** A whisker's end cap: a vertical tick through the row's centre, drawn
  * by Plot's dot mark as a custom symbol (Plot sizes a symbol πr², so r
  * is the tick's half length). */
@@ -224,12 +249,6 @@ export function isThin(row: Pick<EstimateRow, 'flagged' | 'estimate'>): boolean 
 /** A mark's fill: its hue, or the paper for a thin estimate's hollow mark. */
 export function markFill(row: EstimateRow, color: string): string {
   return isThin(row) ? SURFACE : color
-}
-
-/** A mark's outline: the surface ring a solid dot wears, or the hue that
- * draws a thin estimate's hollow mark. */
-export function markStroke(row: EstimateRow, color: string): string {
-  return isThin(row) ? color : SURFACE
 }
 
 /** A value as the chart prints it, starred when few people are behind it. */

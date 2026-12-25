@@ -1,19 +1,16 @@
 // US States (Phase 5): state-by-state estimates on the state-calibrated
 // weights (/v1/states), as a choropleth or a ranked chart, beside the
 // US overall figure from the national cross-section the Atlas shows —
-// the state-vs-national comparison. `adj` selects the adjusted weight
-// variants, which the release has no Wave 1 version of: the control is
-// unavailable there, with the reason, rather than asked for and
-// refused. States are labelled by the server's own codes, every state
-// its own (ADR-0028); the 157 US respondents without a state are simply
-// absent.
+// the state-vs-national comparison. States are labelled by the
+// server's own codes, every state its own (ADR-0028); the 157 US
+// respondents without a state are simply absent.
 
 import { getRouteApi } from '@tanstack/react-router'
-import { Suspense, lazy, useId, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useMemo, useRef, useState } from 'react'
 import { NetworkError } from '../api/errors'
 import { useEstimates } from '../api/estimates'
 import { useBootStatus, useHealth, useMeta } from '../api/meta'
-import { NO_ADJUSTED_WEIGHT_WAVE, adjustedWeightsExist, useStates } from '../api/states'
+import { useStates } from '../api/states'
 import type { EstimateRow, Stat } from '../api/types'
 import { useVariable, useVariables } from '../api/variables'
 import { useWarmApi } from '../api/warm'
@@ -64,7 +61,6 @@ export function StatesView() {
   const meta = useMeta()
   const boot = useBootStatus()
   const health = useHealth()
-  const adjReasonId = useId()
   // Find a state: the state picked out, until cleared.
   const [found, setFound] = useState<string | undefined>()
   const narrow = useMediaQuery(NARROW_VIEWPORT)
@@ -143,7 +139,7 @@ export function StatesView() {
           wave: search.wave,
           stat,
           by: [],
-          scope: search.adj ? 'us_state_adj' : 'us_state',
+          scope: 'us_state',
         }
       : null,
   )
@@ -211,7 +207,6 @@ export function StatesView() {
       outcome,
       topic: undefined,
       wave: nextWave,
-      adj: adjustedWeightsExist(nextWave) ? search.adj : undefined,
       stat: undefined,
       level: undefined,
       invalid: undefined,
@@ -234,16 +229,13 @@ export function StatesView() {
           { value: 'quantile', label: 'Median', disabled: liveDown },
         ]
       : null
-  const adjAvailable = adjustedWeightsExist(search.wave)
-  // Plain words for why the switch is off (G18): no "release", no "weight".
-  const adjReason = `Not available for ${WAVE_TITLES[NO_ADJUSTED_WEIGHT_WAVE] ?? NO_ADJUSTED_WEIGHT_WAVE}: the study adjusted its state figures only from the midyear survey on.`
 
   const title = variable?.display_name ?? search.outcome
   const waveTitle = WAVE_TITLES[search.wave] ?? search.wave
   // What a download is called, in words (ADR-0016).
   const exportName: ExportName = {
     measure: title,
-    view: search.adj ? 'By state, adjusted weights' : 'By state',
+    view: 'By state',
     waves: WAVE_CHIPS[search.wave] ?? search.wave,
   }
   const subtitleBase =
@@ -254,20 +246,10 @@ export function StatesView() {
       : variable
         ? scaleSubtitle(variable, stat, detail)
         : undefined
-  // The state, in the controls' words (ADR-0029); every state figure is
-  // on its state weight, so only the adjustment is said.
-  const subtitle = stateLine(
-    subtitleBase,
-    search.adj && 'adjusted for who answered in each state',
-    waveTitle,
-    search.view === 'bars' && orderPhrase(dir),
-  )
+  // The state, in the controls' words (ADR-0029).
+  const subtitle = stateLine(subtitleBase, waveTitle, search.view === 'bars' && orderPhrase(dir))
   // On a phone the summary line says the order (G3).
-  const narrowSubtitle = stateLine(
-    subtitleBase,
-    search.adj && 'adjusted for who answered in each state',
-    waveTitle,
-  )
+  const narrowSubtitle = stateLine(subtitleBase, waveTitle)
   // One US figure (F14): the whole US on the states' own weight, the
   // line the states are read against.
   const reference: Reference | undefined =
@@ -301,29 +283,7 @@ export function StatesView() {
 
   // How the chart is drawn: in its header's toolbar (`inline`), or in
   // the phone's options sheet (ADR-0029).
-  // The switch with its reason in view when it is off (F6); on a desktop
-  // it sits on its own line under the toolbar's row (G4).
-  const adjustSwitch = (row: boolean) => (
-    <span className={styles.switch} data-row={row || undefined}>
-      <label className={styles.oriented}>
-        <input
-          type="checkbox"
-          checked={search.adj ?? false}
-          disabled={!adjAvailable}
-          aria-describedby={adjAvailable ? undefined : adjReasonId}
-          onChange={(event) => setSearch({ adj: event.target.checked || undefined })}
-        />{' '}
-        Adjust for who answered in each state
-      </label>
-      {!adjAvailable && (
-        <span id={adjReasonId} className={styles.reason}>
-          {adjReason}
-        </span>
-      )}
-    </span>
-  )
-
-  const chartControls = (inline: boolean, withSwitch = true) => (
+  const chartControls = (inline: boolean) => (
     <>
       {statOptions && (
         <RadioRow
@@ -374,7 +334,6 @@ export function StatesView() {
           ))}
         </select>
       </label>
-      {withSwitch && adjustSwitch(false)}
     </>
   )
 
@@ -382,7 +341,6 @@ export function StatesView() {
   const phoneSummary = stateLine(
     stat === 'proportion' ? 'Share' : stat === 'quantile' ? 'Median' : 'Mean',
     search.view === 'map' ? 'map' : 'chart',
-    search.adj && 'adjusted',
     search.view === 'bars' && orderPhrase(dir),
   )
 
@@ -429,9 +387,7 @@ export function StatesView() {
           note={yearReasonText}
           noteBeside
           value={search.wave}
-          onChange={(wave) =>
-            setSearch({ wave, adj: adjustedWeightsExist(wave) ? search.adj : undefined })
-          }
+          onChange={(wave) => setSearch({ wave })}
         />
         {yearNoteText && <p className={styles.barNote}>{yearNoteText}</p>}
       </div>
@@ -499,8 +455,7 @@ export function StatesView() {
                 )}
               </>
             }
-            toolbar={narrow ? undefined : chartControls(true, false)}
-            afterToolbar={narrow ? undefined : adjustSwitch(true)}
+            toolbar={narrow ? undefined : chartControls(true)}
             sortHead={
               // The chart's order is its value label's (ADR-0029).
               search.view === 'bars' ? (

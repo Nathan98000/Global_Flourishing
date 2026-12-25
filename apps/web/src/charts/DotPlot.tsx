@@ -1,30 +1,22 @@
-// Dots with CI whiskers for compact comparisons (breakdown levels within
-// one panel). One hue; the level axis carries identity. Every cell is
-// shown (ADR-0011): a level with no computable interval draws its dot
-// without a whisker, and its hover card says why; one few people are
-// behind is drawn hollow (ADR-0031).
+// Dots on their CI lines, the marks Change (ChangeDots.tsx) and the
+// Segments panels (SmallMultiples.tsx) are built from. One hue; the
+// level axis carries identity. Every cell is shown (ADR-0011): a level
+// with no computable interval draws its dot without a line, and its
+// hover card says why; one few people are behind is hollow (ADR-0031).
 
 import * as Plot from '@observablehq/plot'
-import type { EstimateRow, Meta, ResponseMeta, VariableSummary } from '../api/types'
+import type { EstimateRow, Meta } from '../api/types'
 import { columnLabel, groupValueLabel } from '../labels'
-import { ciExtents, fittedScale, measureBounds } from './domain'
 import {
-  FONT_FAMILY,
-  INK,
-  INK_SECONDARY,
-  MIN_ROWS,
-  ROW_HEIGHT,
-  TIP_OPTIONS,
-  WHISKER,
+  INTERVAL_WIDTH,
+  dotStyle,
+  intervalColor,
   isThin,
-  markFill,
-  markStroke,
   plotCI,
   plotValue,
   tipText,
   type TipContext,
 } from './theme'
-import { chartWidth, usePlot } from './usePlot'
 
 export interface DotEntry {
   row: EstimateRow
@@ -81,11 +73,6 @@ export function dotMarks(
   entries: DotEntry[],
   color: string,
   facetChannel: Record<string, string> = {},
-  /** Where the pointer anchors for a valueless row — the fitted
-   * domain's left edge, not 0 (F1). */
-  anchorX = 0,
-  /** What the hover cards need to say what the values are. */
-  tipContext: TipContext = {},
 ) {
   const valid = entries.filter((entry) => entry.value !== null)
   return [
@@ -96,95 +83,20 @@ export function dotMarks(
         y: 'level',
         x1: (entry: DotEntry) => entry.ci?.[0],
         x2: (entry: DotEntry) => entry.ci?.[1],
-        stroke: WHISKER,
-        strokeWidth: 1.5,
-        // A whisker past the measure's own limit is clipped at the frame.
+        stroke: intervalColor(color),
+        strokeWidth: INTERVAL_WIDTH,
+        // An interval past the measure's own limit is clipped at the frame.
         clip: true,
       },
     ),
-    // A dot few people are behind is hollow (ADR-0031): the paper inside
-    // a ring in the hue; every other dot solid in a surface ring.
     Plot.dot(valid, {
       ...facetChannel,
       y: 'level',
       x: 'value',
-      fill: (entry: DotEntry) => markFill(entry.row, color),
-      r: (entry: DotEntry) => (isThin(entry.row) ? 3.75 : 4.5),
-      stroke: (entry: DotEntry) => markStroke(entry.row, color),
-      strokeWidth: (entry: DotEntry) => (isThin(entry.row) ? 1.5 : 2),
+      ...dotStyle(
+        () => color,
+        (entry: DotEntry) => isThin(entry.row),
+      ),
     }),
-    Plot.tip(
-      entries,
-      Plot.pointerY({
-        ...facetChannel,
-        y: 'level',
-        x: (entry: DotEntry) => entry.value ?? anchorX,
-        // Every facet value rides in the card: country, column, level.
-        title: (entry: DotEntry) => dotTip(entry, tipContext),
-        ...TIP_OPTIONS,
-      }),
-    ),
   ]
-}
-
-export function DotPlot({
-  rows,
-  meta,
-  responseMeta,
-  variable,
-  color,
-  levelColumn,
-  levelDomain,
-  labeler,
-}: {
-  rows: EstimateRow[]
-  meta: Meta
-  responseMeta: ResponseMeta
-  variable: VariableSummary
-  color: string
-  levelColumn: string
-  levelDomain: string[]
-  labeler?: LevelLabeler
-}) {
-  const container = usePlot(
-    (available) => {
-      const entries = dotEntries(rows, meta, levelColumn, null, labeler)
-      const isShare = responseMeta.stat === 'proportion' || responseMeta.stat === 'distribution'
-      const scale = fittedScale(ciExtents(entries.filter((entry) => entry.value !== null)), {
-        targetTicks: 6,
-        bounds: measureBounds(responseMeta.stat, variable),
-      })
-      const width = chartWidth(660, available)
-      return Plot.plot({
-        // Never shorter than four rows: the ticks clear the first row.
-        height: 44 + Math.max(levelDomain.length, MIN_ROWS) * ROW_HEIGHT,
-        width,
-        marginLeft: width < 480 ? 100 : 150,
-        marginRight: 40,
-        style: {
-          fontFamily: FONT_FAMILY,
-          fontSize: '11px',
-          background: 'transparent',
-          color: INK_SECONDARY,
-        },
-        x: {
-          domain: scale.domain,
-          ticks: scale.ticks,
-          label: null,
-          grid: true,
-          tickFormat: isShare ? (d: number) => `${scale.format(d)}%` : scale.format,
-        },
-        y: { domain: levelDomain },
-        marks: [
-          // Row labels at 13.5 in ink (§6) — identity at comparable weight
-          // to the values, while the value axis stays the 11px plot size.
-          Plot.axisY({ tickSize: 0, label: null, fontSize: 13.5, fill: INK }),
-          ...dotMarks(entries, color, {}, scale.domain[0], { range: variable }),
-        ],
-      })
-    },
-    [rows, meta, responseMeta, variable, color, levelColumn, levelDomain, labeler],
-  )
-
-  return <div ref={container} />
 }

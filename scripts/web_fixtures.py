@@ -56,8 +56,8 @@ DATA_VERSION = "synthetic.0.0.1"
 
 #: API-only responses for the Phase 5/6 journeys: a 0-10 pair (change +
 #: histogram), an ordinal pair (adds the transition matrix), the
-#: three-point panel, two state cross-sections (plain and adjusted) with
-#: the US overall on the state weight beside them, and
+#: three-point panel, a state cross-section with the US overall on the
+#: state weight beside it, and
 #: the Correlates view's two shapes for the questions journey 10's old
 #: links visit — the ranked list for Testland and the cross-country sweep
 #: (the page never asks for the adjusted models, ADR-0018). The rest of
@@ -84,11 +84,6 @@ API_FIXTURES: tuple[tuple[str, str, dict[str, str]], ...] = (
         "states-HAPPY-Y1-overall.json",
         "/v1/aggregate",
         {"outcome": "HAPPY", "wave": "Y1", "stat": "mean", "scope": "us_state"},
-    ),
-    (
-        "states-HAPPY-Y2-adj.json",
-        "/v1/states",
-        {"outcome": "HAPPY", "wave": "Y2", "stat": "mean", "adj": "true"},
     ),
     *(
         (

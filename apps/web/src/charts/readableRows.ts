@@ -1,6 +1,8 @@
-// The keyboard's way into a chart's marks (G18, ADR-0032, ADR-0033): a
-// layer of rows over the plot, each a band over its mark, and the hover
-// card they open, in the Plot tips' look (TipCard.tsx). Read one by one
+// The way into a chart's marks (G18, ADR-0032, ADR-0033): a layer of
+// rows over the plot, each a band over its mark, and the one hover card
+// they open, in the Plot tips' look (TipCard.tsx) — for a mouse over a
+// row, a tap on it and the keyboard alike, always inside the chart
+// (ADR-0034). By keyboard, read one by one
 // — one tab stop on the chart, ↑ ↓ Home End between rows, the row's card
 // open while it has focus, Escape to close it — or, on the Correlates
 // list, rows that are real buttons (ADR-0018). A chart of panels (each
@@ -113,6 +115,12 @@ let tipCount = 0
 /** The room between a mark and its hover card, in px. */
 const TIP_GAP = 10
 
+/** The least room between a card's corner and its tail, in px. */
+const TAIL_INSET = 12
+
+/** How far off a row's band, in px, the pointer still reads it. */
+const ROW_SLACK = 12
+
 /** A layer over the drawing for its rows and the hover card they open,
  * beside the row's mark; Escape closes it where it stands (WCAG 1.4.13). */
 export function rowLayer(drawing: Element) {
@@ -120,6 +128,13 @@ export function rowLayer(drawing: Element) {
   wrap.className = styles.interactive ?? ''
   const layer = document.createElement('div')
   layer.className = styles.rows ?? ''
+  // The row whose description the card is, while a reader is on it.
+  let described: HTMLElement | null = null
+  const describe = (row: HTMLElement | null) => {
+    described?.removeAttribute('aria-describedby')
+    described = row
+    row?.setAttribute('aria-describedby', tipBox.id)
+  }
   const tipBox = document.createElement('div')
   tipBox.className = styles.tip ?? ''
   tipBox.setAttribute('role', 'tooltip')
@@ -139,7 +154,7 @@ export function rowLayer(drawing: Element) {
       row.style.width = `${geometry.width}px`
     }
   }
-  const show = (row: HTMLElement, geometry: RowGeometry, text: string) => {
+  const show = (row: HTMLElement | null, geometry: RowGeometry, text: string) => {
     fillTipCard(tipBox, text)
     tipBox.hidden = false
     const width = tipBox.offsetWidth
@@ -149,33 +164,47 @@ export function rowLayer(drawing: Element) {
     // Beside the mark, level with its row — to the right when it fits,
     // else to the left — so the card never covers the rows above (F22);
     // over or under the row when neither side holds it (a phone): over it
-    // where the chart has the room, else under it — unless under runs off
-    // the screen and over doesn't, as the first row's card did (H18).
-    const level = Math.max(0, top + step / 2 - height / 2)
+    // where the chart has the room, else under it — unless that one runs
+    // off the screen and the other doesn't, as the first row's card did
+    // (H18).
     const above = top - height - 4
     const below = top + step + 4
     const onScreen = wrap.getBoundingClientRect().top
-    const vertical =
-      above >= 0 || (onScreen + below + height > window.innerHeight && onScreen + above >= 0)
-        ? above
-        : below
-    const [left, cardTop] =
+    const seen = (y: number) => onScreen + y >= 0 && onScreen + y + height <= window.innerHeight
+    const over = seen(above) === seen(below) ? above >= 0 : seen(above)
+    // Level with its row, slid along it to stay on the screen, its tail
+    // still on the row.
+    const middle = top + step / 2
+    const slid = Math.max(
+      0,
+      -onScreen,
+      Math.min(middle - height / 2, window.innerHeight - onScreen - height),
+    )
+    const level = Math.min(middle - TAIL_INSET, Math.max(slid, middle - height + TAIL_INSET))
+    const [side, left, cardTop] =
       mark + TIP_GAP + width <= room
-        ? [mark + TIP_GAP, level]
+        ? ['right', mark + TIP_GAP, level]
         : mark - TIP_GAP - width >= 0
-          ? [mark - TIP_GAP - width, level]
-          : [Math.max(0, Math.min(mark - width / 2, room - width)), vertical]
+          ? ['left', mark - TIP_GAP - width, level]
+          : [
+              over ? 'above' : 'below',
+              Math.max(0, Math.min(mark - width / 2, room - width)),
+              over ? above : below,
+            ]
     tipBox.style.left = `${left}px`
     tipBox.style.top = `${cardTop}px`
-    row.setAttribute('aria-describedby', tipBox.id)
+    // Its tail points at the mark from the side it opened on.
+    tipBox.dataset['side'] = side
+    const tail = side === 'above' || side === 'below' ? mark - left : middle - cardTop
+    tipBox.style.setProperty('--tail', `${tail}px`)
+    describe(row)
   }
-  const hide = (row: HTMLElement) => {
+  const hide = () => {
     tipBox.hidden = true
-    row.removeAttribute('aria-describedby')
+    describe(null)
   }
   layer.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || tipBox.hidden || !(event.target instanceof HTMLElement)) return
-    hide(event.target)
+    if (event.key === 'Escape') hide()
   })
   wrap.append(drawing, layer, tipBox)
   return { wrap, layer, place, show, hide }
@@ -191,8 +220,8 @@ export const PINNED_TIP = 'pinned tip'
  * opens its card, announced as its description. One list moves with
  * ↑ ↓ Home End; panels (a list each) move with ↑ ↓ inside a panel, Home
  * and End to its ends, Page Down and Page Up to the same row of the next
- * and previous panel (or its nearest). The rows never take the pointer:
- * hover keeps Plot's own tip. */
+ * and previous panel (or its nearest). A mouse over a row, or a tap on
+ * it, opens the same card. */
 export function withReadableRows(
   drawing: Element,
   content: ReadableRow[] | ReadablePanel[],
@@ -216,6 +245,18 @@ export function withReadableRows(
   const pinnedCards = [
     ...drawing.querySelectorAll<SVGElement>(`g[aria-description="${PINNED_TIP}"]`),
   ]
+  const open = (row: ReadableRow, item: HTMLElement | null) => {
+    const own = row.key === pinned
+    for (const card of pinnedCards) card.style.visibility = own ? 'hidden' : ''
+    rows.show(item, row.geometry, row.tip)
+  }
+  const close = () => {
+    for (const card of pinnedCards) card.style.visibility = ''
+    rows.hide()
+  }
+  // The row the pointer has open; `held` by a click, until the next one.
+  let pointed: ReadableRow | null = null
+  let held = false
   const items: HTMLDivElement[] = []
   const panelOf: number[] = []
   panels.forEach((panel, panelIndex) => {
@@ -234,12 +275,12 @@ export function withReadableRows(
         focus.active = row.key
         focus.reading = true
         for (const other of items) other.tabIndex = other === item ? 0 : -1
-        if (row.key === pinned) for (const card of pinnedCards) card.style.visibility = 'hidden'
-        rows.show(item, row.geometry, row.tip)
+        pointed = null
+        held = false
+        open(row, item)
       })
       item.addEventListener('blur', () => {
-        rows.hide(item)
-        for (const card of pinnedCards) card.style.visibility = ''
+        if (!pointed) close()
         // Once focus lands: still reading if it moved to another row; a
         // row taken out by a rebuild leaves the flag for the new layer.
         queueMicrotask(() => {
@@ -288,6 +329,53 @@ export function withReadableRows(
     if (to === undefined) return
     event.preventDefault()
     items[to]?.focus()
+  })
+  // The pointer reads the same rows (ADR-0034): the one under it, by its
+  // band — in a grid of columns, the nearest column's.
+  const rowAt = (event: MouseEvent): ReadableRow | null => {
+    const box = rows.wrap.getBoundingClientRect()
+    const away = (at: number, from: number, size: number) =>
+      Math.max(from - at, at - (from + size), 0)
+    let nearest: ReadableRow | null = null
+    let least = Infinity
+    for (const row of all) {
+      const { top, height, left, width } = row.geometry
+      const dy = away(event.clientY - box.top, top, height)
+      const dx = width === undefined ? 0 : away(event.clientX - box.left, left ?? 0, width)
+      if (dy <= ROW_SLACK && dy + dx < least) {
+        nearest = row
+        least = dy + dx
+      }
+    }
+    return nearest
+  }
+  const point = (row: ReadableRow | null) => {
+    if (row === pointed) return
+    pointed = row
+    // Off the rows: the card goes back to the row a keyboard is on.
+    const at = row ? -1 : items.indexOf(document.activeElement as HTMLDivElement)
+    if (row) open(row, null)
+    else if (at >= 0) open(all[at] as ReadableRow, items[at] as HTMLDivElement)
+    else close()
+  }
+  let touch = false
+  rows.wrap.addEventListener('pointerdown', (event) => {
+    touch = event.pointerType === 'touch'
+  })
+  rows.wrap.addEventListener('pointermove', (event) => {
+    if (event.pointerType === 'touch' || held || event.buttons === 1) return
+    point(rowAt(event))
+  })
+  rows.wrap.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'touch' && !held) point(null)
+  })
+  // A tap opens a row's card, and closes it again; a mouse's click holds
+  // the card where it is, and lets it go again.
+  rows.wrap.addEventListener('click', (event) => {
+    const row = rowAt(event)
+    if (touch) return point(row === pointed ? null : row)
+    held = !held && pointed !== null
+    if (!held) point(row)
   })
   // Rebuilt under the reader (a resize, a new render): the same row
   // takes focus back once the new layer is in the page.

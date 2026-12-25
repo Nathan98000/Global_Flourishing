@@ -8,7 +8,7 @@
 // shown (ADR-0011): a row with no interval draws its dot alone.
 // A keyboard reads the rows one by one, as on the ranked charts
 // (readableRows.ts, ADR-0032): each country named with its change, its
-// card on focus; the pointer keeps Plot's own tip.
+// card on focus — the same card a mouse or a tap opens (ADR-0034).
 
 import * as Plot from '@observablehq/plot'
 import { useRef } from 'react'
@@ -183,7 +183,7 @@ export function ChangeDots({
           ...(faceted ? [Plot.frame({ stroke: 'var(--grid)' })] : []),
           // Zero, visible and marked in every panel.
           Plot.ruleX([0], { stroke: INK, strokeWidth: 1 }),
-          ...dotMarks(entries, color, facetChannel, lo),
+          ...dotMarks(entries, color, facetChannel),
           ...(faceted
             ? []
             : [

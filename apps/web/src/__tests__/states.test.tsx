@@ -1,9 +1,8 @@
 // US States (Phase 5): the shipped topology (us-atlas states-10m)
 // resolves every state and DC, every state is its own (none pooled,
 // ADR-0028), the choropleth wears token fills with the "no estimate"
-// swatch for absent states, every state is named by the server, the
-// adjusted-weight control is unavailable on Wave 1 with its reason, and
-// the states are read beside the US overall figure on the same weight.
+// swatch for absent states, every state is named by the server, and the
+// states are read beside the US overall figure on the same weight.
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
@@ -403,7 +402,7 @@ describe('US States view', () => {
     expect(screen.queryByText('VT')).toBeNull()
   })
 
-  test('the states chart’s subtitle carries its state in the controls’ words, and a control off says why', async () => {
+  test('the states chart’s subtitle carries its state in the controls’ words', async () => {
     mockFetch(tier)
     await renderAt('/states?view=bars')
     await screen.findByRole('group', { name: /Secure Flourishing Index by US state/ })
@@ -415,39 +414,29 @@ describe('US States view', () => {
     // No line under the chart (ADR-0024).
     const text = screen.getByRole('main').textContent ?? ''
     expect(text).not.toContain('weighted so each')
-    const reason = screen.getByText(
-      /Not available for 2023: the study adjusted its state figures only/,
-    )
-    expect(reason.className).toContain('reason')
   })
 
-  test('adjusted weights: unavailable on Wave 1 with the reason, offered on Wave 2, never sent for Y1', async () => {
+  test('no adjustment box: an old adj=true link shows the page without it, never asked for (ADR-0034)', async () => {
     const calls = mockFetch(tier)
-    const router = await renderAt('/states?view=bars')
+    await renderAt('/states?wave=Y2&view=bars&adj=true')
     await screen.findByRole('group', { name: /Secure Flourishing Index by US state/ })
-    const adj = screen.getByLabelText(/Adjust for who answered in each state/) as HTMLInputElement
-    expect(adj).toBeDisabled()
-    // A year the question wasn't asked in says why, in view (F6).
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    const text = screen.getByRole('main').textContent ?? ''
+    expect(text).not.toMatch(/adjust/i)
+    expect(text).not.toContain('This link asked for something')
+    expect(calls.some((url) => url.includes('/v1/states?outcome=sfi&wave=Y2&stat=mean'))).toBe(true)
+    expect(calls.some((url) => url.includes('adj'))).toBe(false)
+  })
+
+  test("a year the question wasn't asked in says why, in view (F6)", async () => {
+    mockFetch(tier)
+    await renderAt('/states?view=bars')
+    await screen.findByRole('group', { name: /Secure Flourishing Index by US state/ })
     const midyear = within(screen.getByRole('group', { name: 'Year' })).getByRole('radio', {
       name: 'Midyear',
     })
     expect(midyear).toBeDisabled()
     expect(midyear).toHaveAccessibleDescription('Midyear: not asked')
-    expect(
-      screen.getByText(/Not available for 2023: the study adjusted its state figures/),
-    ).toBeInTheDocument()
-    fireEvent.click(
-      screen.getByRole('group', { name: 'Year' }).querySelector('input[value="Y2"]') as HTMLElement,
-    )
-    const adjY2 = await screen.findByLabelText(/Adjust for who answered in each state/)
-    expect(adjY2).not.toBeDisabled()
-    fireEvent.click(adjY2)
-    await screen.findByRole('group', { name: /Secure Flourishing Index by US state/ })
-    expect(router.state.location.searchStr).toContain('adj=true')
-    expect(
-      calls.some((url) => url.includes('/v1/states?outcome=sfi&wave=Y2&stat=mean&adj=true')),
-    ).toBe(true)
-    expect(calls.some((url) => url.includes('wave=Y1') && url.includes('adj=true'))).toBe(false)
   })
 
   test('with no view the page opens on the chart: each state by value, the US line labelled (ADR-0030)', async () => {

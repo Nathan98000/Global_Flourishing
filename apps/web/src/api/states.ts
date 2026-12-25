@@ -1,9 +1,9 @@
 // GET /v1/states — US state estimates on the state-calibrated weights
 // (Phase 5). API-only, like /v1/change: the static tier has no state
 // views. Same envelope as /v1/aggregate (rows grouped by `state`), so
-// the charts and the table need nothing new. `adj=true` selects the
-// adjusted weight variants — which do not exist for Wave 1; the view
-// keeps that control unavailable on Y1 rather than asking and erroring.
+// the charts and the table need nothing new. The API's `adj` (the adjusted
+// weight variants) is never asked for: within a state they are the state
+// weights times one constant, so no state's figure moves (ADR-0034).
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { API_BASE_URL } from '../config'
@@ -12,18 +12,10 @@ import { fetchApiJson } from './http'
 import { useMeta } from './meta'
 import type { EstimateResponse, Stat, Wave } from './types'
 
-/** The one wave the release has no adjusted state weight for. */
-export const NO_ADJUSTED_WEIGHT_WAVE: Wave = 'Y1'
-
-export function adjustedWeightsExist(wave: Wave): boolean {
-  return wave !== NO_ADJUSTED_WEIGHT_WAVE
-}
-
 export interface StatesRequest {
   outcome: string
   wave: Wave
   stat: Stat
-  adj?: boolean
   oriented?: boolean
   /** Extra group columns beyond `state` (demographics). */
   by?: readonly string[]
@@ -35,7 +27,6 @@ export function canonicalStatesParams(request: StatesRequest): URLSearchParams {
   params.set('outcome', request.outcome)
   params.set('wave', request.wave)
   params.set('stat', request.stat)
-  if (request.adj) params.set('adj', 'true')
   if (request.oriented) params.set('oriented', 'true')
   for (const column of request.by ?? []) params.append('by', column)
   for (const filter of request.filters ?? [])

@@ -196,7 +196,16 @@ describe('RankedBar', () => {
     // The mark is a dot, not a zero-based bar (F1) — all three rows,
     // the interval-less one included…
     expect(svg?.querySelectorAll('circle')).toHaveLength(3)
-    // …but only the two computable intervals draw whiskers.
+    // …at the size given, 9px across — not run through Plot's own size
+    // scale (ADR-0034) — solid, with no ring…
+    const dots = [...(svg?.querySelectorAll('circle') ?? [])]
+    expect(dots.map((dot) => dot.getAttribute('r'))).toEqual(['4.5', '4.5', '4.5'])
+    expect(dots.map((dot) => dot.getAttribute('stroke'))).toEqual(['none', 'none', 'none'])
+    // …but only the two computable intervals draw their line, 3px wide,
+    // neutral under a dot in a domain hue.
+    const line = svg?.querySelector('[aria-label="rule"] g[stroke]')
+    expect(line?.getAttribute('stroke')).toBe('var(--interval-neutral)')
+    expect(line?.getAttribute('stroke-width')).toBe('3')
     expect(
       [...(svg?.querySelectorAll('[aria-label="rule"] line') ?? [])].length,
     ).toBeLessThanOrEqual(2)
@@ -327,8 +336,8 @@ describe('RankedBar', () => {
     expect(first).toHaveFocus()
     act(() => first.blur())
     expect(within(chart).queryByRole('tooltip')).toBeNull()
-    // The pointer keeps Plot's own tip.
-    expect(container.querySelector('[aria-label="tip"]')).not.toBeNull()
+    // The one card on the chart: no second one of Plot's (ADR-0034).
+    expect(container.querySelector('[aria-label="tip"]')).toBeNull()
   })
 
   test('a thin row is named "few people", a missing value "no estimate" (H3)', () => {

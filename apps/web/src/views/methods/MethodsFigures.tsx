@@ -18,7 +18,7 @@ const INK = 'var(--ink)'
 const INK_SECONDARY = 'var(--ink-secondary)'
 const INK_MUTED = 'var(--ink-muted)'
 const GRID = 'var(--grid)'
-const WHISKER = 'var(--whisker)'
+const INTERVAL = 'var(--interval)'
 const CARD = 'var(--plot-background)'
 const POSITIVE = 'var(--div-pos-mark)'
 const NEGATIVE = 'var(--div-neg-mark)'
@@ -104,17 +104,10 @@ function ReadingFigure() {
             x2={readingX(row.hi)}
             y1={row.y}
             y2={row.y}
-            stroke={WHISKER}
-            strokeWidth={1.5}
+            stroke={INTERVAL}
+            strokeWidth={3}
           />
-          <circle
-            cx={readingX(row.estimate)}
-            cy={row.y}
-            r={4.5}
-            fill={ACCENT}
-            stroke="var(--surface)"
-            strokeWidth={2}
-          />
+          <circle cx={readingX(row.estimate)} cy={row.y} r={4.5} fill={ACCENT} />
         </g>
       ))}
       {/* Country B's hover card, as the page draws one — set past the
@@ -369,10 +362,10 @@ function ClusteringFigure() {
           ))}
         </g>
       ))}
-      <line x1={88} x2={132} y1={160} y2={160} stroke={WHISKER} strokeWidth={1.5} />
-      <circle cx={110} cy={160} r={4.5} fill={ACCENT} stroke="var(--surface)" strokeWidth={2} />
-      <line x1={282} x2={378} y1={160} y2={160} stroke={WHISKER} strokeWidth={1.5} />
-      <circle cx={330} cy={160} r={4.5} fill={ACCENT} stroke="var(--surface)" strokeWidth={2} />
+      <line x1={88} x2={132} y1={160} y2={160} stroke={INTERVAL} strokeWidth={3} />
+      <circle cx={110} cy={160} r={4.5} fill={ACCENT} />
+      <line x1={282} x2={378} y1={160} y2={160} stroke={INTERVAL} strokeWidth={3} />
+      <circle cx={330} cy={160} r={4.5} fill={ACCENT} />
       <text x={110} y={186} textAnchor="middle" className={styles.label}>
         narrower interval
       </text>

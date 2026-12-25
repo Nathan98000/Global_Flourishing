@@ -142,6 +142,11 @@
   /* Uncertainty, suppression, flags */
   --ci-band: rgba(31, 93, 85, 0.16);
   --whisker: #57544c;
+  /* A dot's 95% CI (ADR-0034): a 3px line one step lighter than the teal
+     dot it runs through; a neutral under a dot in a domain hue. Both
+     ≥ 3:1 on the page and the surface */
+  --interval: #598e84;
+  --interval-neutral: #8f897d;
   --suppressed-fill: rgba(27, 26, 23, 0.06);
   --suppressed-hatch: #8a867c;
   --warn-text: #7a5410;

@@ -157,7 +157,6 @@ export function ChartFigure({
   intro,
   legend,
   toolbar,
-  afterToolbar,
   chartKey,
   hint,
   sortHead,
@@ -186,10 +185,7 @@ export function ChartFigure({
   legend?: ReactNode
   /** The page's display controls, first in the header's toolbar. */
   toolbar?: ReactNode
-  /** A control too long for the toolbar's row (US States' adjustment
-   * switch and its reason): on its own line under it. */
-  afterToolbar?: ReactNode
-  /** The chart's one-line key in the header ("● mean ⟝⟞ 95% CI"). */
+  /** The chart's one-line key in the header ("● mean ━ 95% CI"). */
   chartKey?: ReactNode
   /** A line in the header about what is shown or how to work the chart
    * ("Showing the first four countries…") — the header's, never a line
@@ -306,7 +302,6 @@ export function ChartFigure({
           )}
         </div>
       )}
-      {afterToolbar && <div className={styles.afterToolbar}>{afterToolbar}</div>}
       {hint && <p className={styles.hint}>{hint}</p>}
       {pngFailed && (
         <p role="status" className={styles.exportNote}>

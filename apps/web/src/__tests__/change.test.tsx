@@ -304,8 +304,8 @@ describe('Change view', () => {
     expect(second).toHaveFocus()
     fireEvent.keyDown(second, { key: 'Escape' })
     expect(within(chart).queryByRole('tooltip')).toBeNull()
-    // The pointer keeps Plot's own tip.
-    expect(chart.querySelector('[aria-label="tip"]')).not.toBeNull()
+    // The one card on the chart: no second one of Plot's (ADR-0034).
+    expect(chart.querySelector('[aria-label="tip"]')).toBeNull()
   })
 
   test('a chosen country adds the histogram of individual change, zero on the axis', async () => {

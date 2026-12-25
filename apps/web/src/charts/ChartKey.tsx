@@ -1,7 +1,7 @@
 // The chart's one-line key, in its header (ADR-0029): the mark and what
 // it is — "● mean", "▬ share" — and, where the marks carry one, the
-// whisker and its interval by name, "⟝⟞ 95% CI" (the level from the
-// response, never a literal). Drawn in the charts' own tokens, so it
+// interval by name, "━ 95% CI" (a dot's line; a bar's "⟝⟞" whisker; the
+// level from the response, never a literal). Drawn in the charts' own tokens, so it
 // reads true to the marks; the words name the statistic as the hover
 // cards do (Mean, Median, Share). When the chart holds an estimate few
 // people are behind, the key adds its hollow mark and asterisk with the
@@ -9,7 +9,7 @@
 
 import { ciLabel } from '../format'
 import styles from './ChartKey.module.css'
-import { thinKey } from './theme'
+import { INTERVAL_WIDTH, intervalColor, thinKey } from './theme'
 
 export function ChartKey({
   mark,
@@ -34,7 +34,7 @@ export function ChartKey({
       <span className={styles.entry} data-key={mark} data-color={color}>
         <svg className={styles.glyph} viewBox="0 0 14 10" aria-hidden="true" focusable="false">
           {mark === 'dot' ? (
-            <circle cx="7" cy="5" r="4" fill={color} />
+            <circle cx="7" cy="5" r="4.5" fill={color} />
           ) : (
             <rect x="0" y="1.5" width="14" height="7" rx="1.5" fill={color} />
           )}
@@ -42,14 +42,27 @@ export function ChartKey({
         {label}
       </span>
       {ciLevel !== undefined && (
-        <span className={styles.entry} data-key="whisker" data-color={color}>
+        <span
+          className={styles.entry}
+          data-key={mark === 'dot' ? 'interval' : 'whisker'}
+          data-color={mark === 'dot' ? intervalColor(color) : color}
+        >
           <svg
             className={`${styles.glyph} ${styles.whisker}`}
             viewBox="0 0 18 10"
             aria-hidden="true"
             focusable="false"
           >
-            <path d="M1 5h16M1 2v6M17 2v6" stroke="var(--whisker)" strokeWidth="1.5" fill="none" />
+            {mark === 'dot' ? (
+              <path d="M1 5h16" stroke={intervalColor(color)} strokeWidth={INTERVAL_WIDTH} />
+            ) : (
+              <path
+                d="M1 5h16M1 2v6M17 2v6"
+                stroke="var(--whisker)"
+                strokeWidth="1.5"
+                fill="none"
+              />
+            )}
           </svg>
           {ciLabel(ciLevel)}
         </span>
@@ -61,7 +74,7 @@ export function ChartKey({
               <circle
                 cx="7"
                 cy="5"
-                r="3.5"
+                r="3.75"
                 fill="var(--surface)"
                 stroke={color}
                 strokeWidth="1.5"

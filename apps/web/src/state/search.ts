@@ -9,7 +9,7 @@ import type { ChangeRequest } from '../api/change'
 import type { CorrelatesRequest, CountryScope } from '../api/correlates'
 import type { PairRequest, TableRequest } from '../api/correlations'
 import type { AggregateRequest } from '../api/estimates'
-import { adjustedWeightsExist, type StatesRequest } from '../api/states'
+import type { StatesRequest } from '../api/states'
 import type { Stat, VariableSummary, Wave } from '../api/types'
 import { WAVES, isStat, isWave } from '../api/types'
 import { DEFAULT_DIR, type SortDir } from '../sortRows'
@@ -138,9 +138,6 @@ const parseOrder =
 /** Whether a link asked for the retired A–Z order: the `dir` that came
  * with it meant A→Z or Z→A, so it is dropped with it. */
 const askedByName = (raw: Raw, key: string): boolean => first(raw, key) === 'name'
-
-const parseTrue = (value: unknown): boolean | undefined =>
-  value === true || value === 'true' ? true : undefined
 
 const parseIntCode = (value: unknown): number | undefined => {
   const parsed = Number(value)
@@ -602,8 +599,6 @@ export interface StatesSearch {
   topic?: string
   wave: Wave
   stat?: Stat
-  /** The adjusted state-weight variants (never on Wave 1). */
-  adj?: boolean
   view: 'map' | 'bars'
   /** Always by value (an old link's `name` reads so too, ADR-0029). */
   sort: 'estimate'
@@ -615,7 +610,9 @@ export interface StatesSearch {
 
 /** US States opens on the Chart — each state's interval beside the US
  * figure — with the Map one click away (F1, ADR-0030): a `view=map` link
- * keeps the map; a link without `view` now shows the chart. */
+ * keeps the map; a link without `view` now shows the chart. An old
+ * link's `adj` (the retired adjusted-weights box) is ignored, with no
+ * notice: it shows the same states' numbers (ADR-0034). */
 export const STATES_DEFAULTS = {
   outcome: 'sfi',
   wave: 'Y1' as Wave,
@@ -626,17 +623,11 @@ export const STATES_DEFAULTS = {
 export function parseStatesSearch(raw: Raw): StatesSearch {
   const collect = new Collector()
   const wave = collect.take('wave', raw, parseWave, STATES_DEFAULTS.wave)
-  // The release has no adjusted Wave 1 weight: the control is unavailable
-  // there, so the param is rejected (reproducibly — see Collector) rather
-  // than sent to the API to fail.
-  const parseAdj = (value: unknown): boolean | undefined =>
-    parseTrue(value) && adjustedWeightsExist(wave) ? true : undefined
   const search: StatesSearch = {
     outcome: collect.take('outcome', raw, parseName, STATES_DEFAULTS.outcome),
     topic: collect.take('topic', raw, parseName, undefined),
     wave,
     stat: collect.take('stat', raw, parseStat, undefined),
-    adj: collect.take('adj', raw, parseAdj, undefined),
     view: collect.take('view', raw, parseEnum('map', 'bars'), STATES_DEFAULTS.view),
     sort: collect.take('sort', raw, parseOrder('estimate', 'estimate'), STATES_DEFAULTS.sort),
     dir: askedByName(raw, 'sort')
@@ -654,7 +645,6 @@ export function statesSearchParams(search: Partial<StatesSearch>): Record<string
       topic: search.topic,
       wave: search.wave === STATES_DEFAULTS.wave ? undefined : search.wave,
       stat: search.stat,
-      adj: search.adj ? true : undefined,
       view: search.view === STATES_DEFAULTS.view ? undefined : search.view,
       sort: search.sort === STATES_DEFAULTS.sort ? undefined : search.sort,
       dir: search.dir === DEFAULT_DIR ? undefined : search.dir,
@@ -672,7 +662,6 @@ export function statesRequest(
     outcome: search.outcome,
     wave: search.wave,
     stat: search.stat ?? (variable?.default_stat as Stat | undefined) ?? 'mean',
-    adj: search.adj,
   }
 }
 

@@ -246,7 +246,7 @@ test('3 — a small cell renders hollow with its hover card, which says few peop
   // set apart, then the level by its breakdown, the mean, its CI, how many
   // people it rests on, and that few people do.
   await chartRegion(page).locator('svg circle[fill="var(--surface)"]').first().hover()
-  const tip = chartRegion(page).locator('g[aria-label="tip"] text')
+  const tip = chartRegion(page).getByRole('tooltip')
   await expect(tip).toContainText('Gender:')
   await expect(tip).toContainText('Mean:')
   await expect(tip).toContainText(/95% CI: (\[.+\]|none)/)
@@ -255,7 +255,7 @@ test('3 — a small cell renders hollow with its hover card, which says few peop
   await expect(tip).not.toContainText(/average|likely range/i)
   // The key says what the hollow dot means.
   await expect(page.locator('main figure').getByText('* fewer than 30 people')).toBeVisible()
-  await expect(tip.locator(':scope > tspan').first()).toHaveAttribute('font-weight', '600')
+  await expect(tip.locator('span').first()).toHaveCSS('font-weight', '600')
 })
 
 test('4 — CSV export downloads from the chart header’s Download menu with the # meta header lines', async ({
@@ -409,7 +409,7 @@ test('7 — Change with a country where fewer people answered again: the interva
     .locator('[aria-label="y-axis tick label"] text', { hasText: 'Testland' })
     .boundingBox()
   await page.mouse.move(row!.x + row!.width + 120, row!.y + row!.height / 2)
-  const tip = figure.locator('g[aria-label="tip"] text')
+  const tip = figure.getByRole('tooltip')
   await expect(tip).toContainText('Testland')
   await expect(tip).toContainText(/Mean change: [+−]\d\.\d\d/)
   await expect(tip).toContainText(/95% CI: \[[+−]\d\.\d\d, [+−]\d\.\d\d\]/)
@@ -549,11 +549,8 @@ test('9 — US States: opens on the chart beside one US figure, finds a state, a
   await expect(page.getByRole('cell')).toHaveCount(0)
   // No line under the chart (ADR-0024).
   await expect(page.getByText(/weighted so each/)).toHaveCount(0)
-  // Adjusted weights are unavailable in 2023, with the reason in view.
-  await expect(page.getByLabel(/Adjust for who answered in each state/)).toBeDisabled()
-  await expect(
-    page.getByText(/Not available for 2023: the study adjusted its state figures/),
-  ).toBeVisible()
+  // No box to adjust the states by: it moved none of them (ADR-0034).
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
   // The US figure's label sits above the chart, clear of every row,
   // value and tick.
   const LABEL = 'United States overall'
@@ -1443,10 +1440,11 @@ test('14 — a keyboard reads a chart row by row: one tab stop, ↑ ↓ Home End
   await expect(rows.first()).toBeAttached()
   const count = await rows.count()
   expect(count).toBeGreaterThanOrEqual(2)
-  // The pointer is unchanged: a dot's hover card is Plot's own.
+  // A mouse over a dot opens the same card a keyboard does (ADR-0034).
   await chart.locator('svg circle').first().hover()
-  await expect(chart.locator('g[aria-label="tip"]')).toContainText(/95% CI: \[.+\]/)
+  await expect(chart.getByRole('tooltip')).toContainText(/95% CI: \[.+\]/)
   await page.mouse.move(0, 0)
+  await expect(chart.getByRole('tooltip')).toBeHidden()
 
   // Into the chart from its value label: one stop, on the first row,
   // its card open beside it and read out as its description.
@@ -1641,4 +1639,50 @@ test('15 — on a phone every control is a finger’s target: 44 px tall at 390 
       await page.keyboard.press('Escape')
     }
   }
+})
+
+test.describe('a phone’s taps', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test('16 — on a phone a tapped row’s card is whole and on the screen, on every row — in Chromium and WebKit', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000)
+    await serveApi(page, {
+      '/v1/states': apiFixture('states-HAPPY-Y1.json'),
+      '/v1/aggregate': apiFixture('states-HAPPY-Y1-overall.json'),
+      '/v1/change': apiFixture('change-HAPPY-Y1-Y2.json'),
+    })
+    for (const path of [
+      '/?outcome=HAPPY',
+      '/change?outcome=HAPPY',
+      '/segments?outcome=HAPPY&by=gender',
+      '/states?outcome=HAPPY',
+    ]) {
+      await page.goto(path)
+      const chart = page.locator('main figure [data-chart]').first()
+      const dots = chart.locator('svg circle')
+      await expect(dots.first()).toBeVisible()
+      const card = chart.getByRole('tooltip')
+      for (let index = 0; index < (await dots.count()); index += 1) {
+        const where = `${path}, dot ${index + 1}`
+        await dots.nth(index).scrollIntoViewIfNeeded()
+        const dot = (await dots.nth(index).boundingBox())!
+        const [x, y] = [dot.x + dot.width / 2, dot.y + dot.height / 2]
+        await page.touchscreen.tap(x, y)
+        await expect(card, where).toBeVisible()
+        const box = (await card.boundingBox())!
+        expect(box.x, where).toBeGreaterThanOrEqual(0)
+        expect(box.x + box.width, where).toBeLessThanOrEqual(390)
+        expect(box.y, where).toBeGreaterThanOrEqual(0)
+        expect(box.y + box.height, where).toBeLessThanOrEqual(844)
+        // On top of the chart's own numbers, and never over its own dot.
+        const covers = box.x < x && x < box.x + box.width && box.y < y && y < box.y + box.height
+        expect(covers, where).toBe(false)
+        // The same row again closes it.
+        await page.touchscreen.tap(x, y)
+        await expect(card, where).toBeHidden()
+      }
+    }
+  })
 })

@@ -38,7 +38,7 @@ export function inlineTokenColors(root: Element, resolve: TokenResolver): void {
 
 /** One entry of the chart's key, as ChartKey draws it. */
 export interface PngKeyEntry {
-  glyph: 'dot' | 'bar' | 'whisker' | 'thin-dot' | 'thin-bar'
+  glyph: 'dot' | 'bar' | 'interval' | 'whisker' | 'thin-dot' | 'thin-bar'
   label: string
   color: string
 }
@@ -127,6 +127,15 @@ function drawGlyph(
   resolve: TokenResolver,
 ): number {
   const color = entry.color.replace(VAR_PATTERN, (_match, name: string) => resolve(name))
+  if (entry.glyph === 'interval') {
+    context.strokeStyle = color
+    context.lineWidth = 3
+    context.beginPath()
+    context.moveTo(x, y)
+    context.lineTo(x + 16, y)
+    context.stroke()
+    return 18
+  }
   context.lineWidth = 1.5
   if (entry.glyph === 'whisker') {
     context.strokeStyle = resolve('--whisker')
@@ -144,7 +153,7 @@ function drawGlyph(
   context.fillStyle = hollow ? resolve('--surface') : color
   context.strokeStyle = color
   context.beginPath()
-  if (entry.glyph.endsWith('dot')) context.arc(x + 6, y, hollow ? 3.5 : 4, 0, Math.PI * 2)
+  if (entry.glyph.endsWith('dot')) context.arc(x + 6, y, hollow ? 3.75 : 4.5, 0, Math.PI * 2)
   else context.rect(x, y - 3.5, 13, 7)
   context.fill()
   if (hollow) context.stroke()

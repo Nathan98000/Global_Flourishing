@@ -134,15 +134,6 @@
   line-height: 1.45;
 }
 
-.oriented {
-  font-size: var(--text-sm);
-  color: var(--ink-secondary);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  cursor: pointer;
-}
-
 .hint {
   color: var(--ink-secondary);
   font-size: var(--text-sm);
@@ -298,37 +289,6 @@
   margin: 0 0 var(--space-3);
 }
 
-/* A switch in a chart's toolbar, its reason under it when it is off
-   (right-aligned there; left in the phone's sheet). */
-.switch {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  font-size: var(--text-xs);
-}
-
-.switch[data-inline] {
-  align-items: flex-end;
-  max-width: 18rem;
-  text-align: right;
-}
-
-/* Under a chart's toolbar (G4): the switch and its reason on one line. */
-.switch[data-row] {
-  flex-flow: row wrap;
-  align-items: baseline;
-  column-gap: var(--space-3);
-}
-
-.switch[data-row] .reason {
-  margin-top: 0;
-}
-
-.switch .reason {
-  font-size: var(--text-xs);
-  margin-top: 2px;
-}
-
 /* The plain reason a control is unavailable: its own line, readable ink. */
 .reason {
   display: block;
@@ -360,11 +320,6 @@
   /* On a phone the line follows Year itself. */
   .barNote {
     order: 0;
-  }
-
-  /* A switch in the options sheet: a full tap target. */
-  .oriented {
-    min-height: 44px;
   }
 }
 

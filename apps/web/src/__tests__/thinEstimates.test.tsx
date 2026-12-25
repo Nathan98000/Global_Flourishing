@@ -81,11 +81,16 @@ describe('the chart', () => {
           color="var(--sfi-happiness)"
         />,
       )
-      const fills = [...container.querySelectorAll('[aria-label="dot"] circle')].map((dot) =>
-        dot.getAttribute('fill'),
+      // Solid, or hollow in a ring of the same hue; as big as each other.
+      const marks = [...container.querySelectorAll('[aria-label="dot"] circle')].map((dot) =>
+        ['fill', 'stroke', 'r'].map((name) => dot.getAttribute(name)),
       )
-      expect(fills).toContain('var(--surface)')
-      expect(fills).toContain('var(--sfi-happiness)')
+      expect(marks).toEqual(
+        expect.arrayContaining([
+          ['var(--sfi-happiness)', 'none', '4.5'],
+          ['var(--surface)', 'var(--sfi-happiness)', '3.75'],
+        ]),
+      )
       const values = [...container.querySelectorAll('[aria-label="text"] text')].map(
         (node) => node.textContent,
       )

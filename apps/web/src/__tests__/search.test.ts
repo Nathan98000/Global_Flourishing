@@ -375,18 +375,19 @@ describe('states search (Phase 5)', () => {
       outcome: 'sfi',
       wave: 'Y1',
       stat: 'mean',
-      adj: undefined,
     })
   })
 
-  test('adj round-trips on Wave 2 and is rejected on Wave 1 (no such weight)', () => {
-    const y2 = parseStatesSearch({ wave: 'Y2', adj: 'true', view: 'map' })
-    expect(y2.adj).toBe(true)
-    expect(stringifySearch(statesSearchParams(y2))).toBe('?wave=Y2&adj=true&view=map')
-    expect(statesRequest(y2, sfiVariable).adj).toBe(true)
-    const y1 = parseStatesSearch({ adj: 'true' })
-    expect(y1.adj).toBeUndefined()
-    expect(y1.invalid).toEqual(['adj'])
+  test("an old link's adj=true opens the same page without it, and no notice (ADR-0034)", () => {
+    for (const wave of ['Y1', 'Y2'] as const) {
+      const search = parseStatesSearch(parseSearchString(`?wave=${wave}&adj=true&view=map`))
+      expect(search).toMatchObject({ wave, view: 'map', invalid: undefined })
+      expect(search).not.toHaveProperty('adj')
+      expect(stringifySearch(statesSearchParams(search))).toBe(
+        wave === 'Y1' ? '?view=map' : '?wave=Y2&view=map',
+      )
+      expect(statesRequest(search, sfiVariable)).toEqual({ outcome: 'sfi', wave, stat: 'mean' })
+    }
     expect(parseStatesSearch({ view: 'globe' }).invalid).toEqual(['view'])
   })
 

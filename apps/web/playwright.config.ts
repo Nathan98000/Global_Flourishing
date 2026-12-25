@@ -17,14 +17,15 @@ export default defineConfig({
     baseURL: 'http://localhost:4173',
     trace: 'retain-on-failure',
   },
-  // WebKit (Safari's engine) runs the touch-target journey only: it draws
-  // native selects its own way (H5); the rest is Chromium's.
+  // WebKit (Safari's engine) runs the two phone journeys only — touch
+  // targets, since it draws native selects its own way (H5), and tapped
+  // cards (ADR-0034); the rest is Chromium's.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     {
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
-      grep: /15 — on a phone every control/,
+      grep: /1[56] — on a phone/,
     },
   ],
   webServer: {

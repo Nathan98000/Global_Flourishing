@@ -195,6 +195,15 @@ describe.each([['light', light]] as const)('%s theme', (theme, vars) => {
     }
   })
 
+  test('a dot’s interval line clears 3:1 on the page and the surface, and is lighter than its dot (ADR-0034)', () => {
+    for (const line of ['--interval', '--interval-neutral']) {
+      assertContrast(vars, line, '--page', 3, theme)
+      assertContrast(vars, line, '--surface', 3, theme)
+    }
+    // Every teal mark leads its own line.
+    assertContrast(vars, '--series-1', '--interval', 2, theme)
+  })
+
   test('sfi hues stay six distinct values', () => {
     const hues = MARKS.slice(0, 6).map((name) => vars[name])
     expect(new Set(hues).size).toBe(6)

@@ -428,7 +428,7 @@ export function SmallMultiples({
               tickMarks(ticks.slice(0, 1), 'start'),
               tickMarks(ticks.slice(1, -1), 'middle'),
               ...(ticks.length > 1 ? [tickMarks(ticks.slice(-1), 'end')] : []),
-              ...dotMarks(drawn.filter(inPlot), color, facetChannel, lo, tipContext),
+              ...dotMarks(drawn.filter(inPlot), color, facetChannel),
               // Beyond the window: an arrow just outside its edge, pointing on.
               ...(['low', 'high'] as const).map((side) =>
                 Plot.text(
@@ -451,7 +451,7 @@ export function SmallMultiples({
         })
       })
       // The plots stacked in one drawing — one SVG, so the PNG export
-      // takes them all — each keeping its own tips; a country's rows of
+      // takes them all; a country's rows of
       // facets close together, a gap between countries.
       const svgNs = 'http://www.w3.org/2000/svg'
       const drawing = document.createElementNS(svgNs, 'svg')

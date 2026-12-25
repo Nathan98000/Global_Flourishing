@@ -37,8 +37,8 @@
   outline-offset: -2px;
 }
 
-/* A row only to read: the pointer passes through to the plot, whose own
-   tip it keeps. */
+/* A row only to read: the pointer passes through it, and the chart opens
+   the card of the row under it (ADR-0034). */
 .reading {
   cursor: inherit;
   pointer-events: none;
@@ -46,9 +46,10 @@
 
 /* The tooltip in the Plot tips' look (face, size and hairline set inline
    from theme.ts TIP_OPTIONS): secondary ink on the plot background with
-   the same soft shadow; the pointer passes through it. */
+   the same soft shadow and tail; the pointer passes through it. */
 .tip {
   position: absolute;
+  width: max-content;
   z-index: 3;
   padding: 7px 8px;
   border: 1px solid;
@@ -63,4 +64,41 @@
 
 .tip[hidden] {
   display: none;
+}
+
+/* Its tail: a corner of a turned square on the edge facing the mark, at
+   --tail along that edge (readableRows.ts). */
+.tip::before {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: inherit;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.tip[data-side='right']::before {
+  top: calc(var(--tail) - 5px);
+  left: -5.5px;
+  border-width: 0 0 1px 1px;
+}
+
+.tip[data-side='left']::before {
+  top: calc(var(--tail) - 5px);
+  right: -5.5px;
+  border-width: 1px 1px 0 0;
+}
+
+.tip[data-side='above']::before {
+  bottom: -5.5px;
+  left: calc(var(--tail) - 5px);
+  border-width: 0 1px 1px 0;
+}
+
+.tip[data-side='below']::before {
+  top: -5.5px;
+  left: calc(var(--tail) - 5px);
+  border-width: 1px 0 0 1px;
 }
