@@ -1,9 +1,14 @@
 # SETUP.md — hand-off checklist
 
-Everything only the repo owner can do. Each step is copy-pasteable; replace
-the `export` values in step 0 with your own. Until steps 1–3 are done, the
-deploy workflow on a `v*` tag still runs green — it just skips the deploy
-jobs with a notice pointing here.
+Everything only the repo owner can do. **To release the site you need only
+§9**: since December 2026 it is published straight to Cloudflare from this
+computer (ADR-0035). Sections 0, 1, 3, 4, 7 and 8 set up the live data
+service on Google Cloud; they are kept for anyone who wants to run it
+again, and nothing on the site depends on them but Correlates, the Atlas's
+Median and Segments' second split.
+
+Each step is copy-pasteable; replace the `export` values in step 0 with
+your own.
 
 ## 0. Pick identifiers
 
@@ -79,29 +84,30 @@ echo "projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/pro
 1. Create the Pages project (direct upload):
    `npx wrangler@latest pages project create flourish-atlas --production-branch=main`
    (or dashboard → Workers & Pages → Create → Pages → Direct upload).
-2. Create an API token: dashboard → My Profile → API Tokens → Create Token →
+2. To publish from this computer, sign in once: `npx wrangler@4 login`. The
+   steps below are only for publishing from somewhere with no browser —
+   set the token as `CLOUDFLARE_API_TOKEN`.
+3. Create an API token: dashboard → My Profile → API Tokens → Create Token →
    "Edit Cloudflare Workers"-style custom token with **Account · Cloudflare
    Pages · Edit** permission only.
-3. Account ID: dashboard → Workers & Pages → right sidebar, or
+4. Account ID: dashboard → Workers & Pages → right sidebar, or
    `npx wrangler@latest whoami`.
 
 If you deploy from the dashboard's git integration instead of this repo's
 workflow, the build settings are: build command
 `pnpm install --frozen-lockfile && pnpm -C apps/web build`, output directory
-`apps/web/dist` — but the tag-driven workflow here is the intended path.
+`apps/web/dist` — but a site built that way has no data files; `make
+deploy` (§9) is the intended path.
 
 ## 3. GitHub secrets and variables
 
 ```sh
 gh secret set GCP_WORKLOAD_IDENTITY_PROVIDER --body "projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/providers/github-oidc"
 gh secret set GCP_SERVICE_ACCOUNT --body "$SA_EMAIL"
-gh secret set CLOUDFLARE_API_TOKEN    # paste when prompted
-gh secret set CLOUDFLARE_ACCOUNT_ID   # paste when prompted
 
 gh variable set GCP_PROJECT_ID --body "$PROJECT_ID"
 gh variable set GCP_REGION --body "$REGION"
 gh variable set CLOUD_RUN_SERVICE --body "flourish-atlas-api"
-gh variable set CF_PAGES_PROJECT --body "flourish-atlas"
 ```
 
 Deploy jobs turn on automatically once these exist (the preflight job in
@@ -110,24 +116,21 @@ enable flag.
 
 ## 4. First real deploy
 
-The API's public URL and the web app's origin don't exist until the first
-deploy, so it takes two tags:
+The API goes to Cloud Run when the Deploy workflow is run by hand, from
+`main`:
 
 ```sh
-make deploy TAG=v0.1.0
-# → wait for the Deploy workflow; copy the Cloud Run URL from the
-#   "API → Cloud Run" job output (e.g. https://flourish-atlas-api-xxxx.run.app)
-#   and the Pages URL (e.g. https://flourish-atlas.pages.dev)
-
-gh variable set API_BASE_URL --body "https://<cloud-run-url>"
-gh variable set WEB_ORIGIN --body "https://<pages-url>"
-
-make deploy TAG=v0.1.1
-# → web rebuilds pointing at the API; API redeploys with CORS for the web origin
+gh workflow run deploy.yml && gh run watch
 ```
 
-Verify: open the Pages URL — the index page's status line should read
-"API: ok · v0.1.0 · sha …".
+Copy the Cloud Run URL from the "API → Cloud Run" job, let the site's
+address call it, and run the workflow again; then release the site with
+that service named (§9):
+
+```sh
+gh variable set WEB_ORIGIN --body "https://<pages-url>"
+API_BASE_URL="https://<cloud-run-url>" make deploy TAG=vX.Y.Z
+```
 
 ## 5. Optional: branch protection
 
@@ -160,9 +163,8 @@ The data pipeline needs no cloud resources: raw files live locally in
 
 ## 7. Phase 3 — private data bucket (raw files in, built artefacts out)
 
-The deploy workflow bakes `flourish.duckdb` into the API image and ships
-`data/static/` to Pages, but neither ever enters git — they come from a
-private GCS bucket. One-time setup (uses `$PROJECT_ID`/`$REGION`/`$SA_EMAIL`
+The deploy workflow bakes `flourish.duckdb` into the API image; it never
+enters git — it comes from a private GCS bucket. One-time setup (uses `$PROJECT_ID`/`$REGION`/`$SA_EMAIL`
 from steps 0–1):
 
 ```sh
@@ -197,13 +199,13 @@ Then run the data build once (and after any future raw-release change):
 gh workflow run data-build.yml && gh run watch
 ```
 
-It runs `make data` in CI (all stages including the static export), runs
+It runs `make data` in CI (all stages including the static files), runs
 the full test suite against the built data (R parity stays a local-only
 gate — CI has no R), and uploads everything under
 `gs://$BUCKET/builds/<data_version>/` with `builds/latest.txt` pointing at
-it. The next `make deploy TAG=…` bakes that build into the image and the
-Pages assets; until the bucket variable exists, deploys stay green and
-ship a data-less API that says so at `/health`. Building the image also
+it. The next run of the Deploy workflow bakes that build into the image;
+until the bucket variable exists, it ships a data-less API that says so at
+`/health`. Building the image also
 precomputes every country's correlations from the staged data — what "All
 countries" averages and the country-by-country views show (`python -m
 flourish_api.country_correlations`, ADR-0020) — a few minutes of the
@@ -222,49 +224,43 @@ of the `deploy-api` job in `.github/workflows/deploy.yml` (left out by
 default so the workflow stays secret-free for forks). The API initialises
 Sentry only when `FA_SENTRY_DSN` is set.
 
-## 9. Routine: shipping a phase
+## 9. Routine: releasing the site
 
-Steps 1–4 are one-time and are done — `flourish-atlas.pages.dev` is live and
-the Cloud Run service answers `/health`. Everything after that is two moves.
+From the computer that has `data/`, on a clean, up-to-date `main`:
 
-First, see what is actually configured:
-
-```sh
-gh secret list
-gh variable list   # expect GCP_PROJECT_ID, GCP_REGION, CLOUD_RUN_SERVICE,
-                   # CF_PAGES_PROJECT, API_BASE_URL, WEB_ORIGIN — and, once
-                   # §7 is done, GCS_DATA_BUCKET
-```
-
-1. **Data.** If `GCS_DATA_BUCKET` is absent, do §7 once (create the bucket,
-   grant the deploy service account, upload the three raw files, set the
-   variable), then build once:
+1. **Data**, only when it has changed (a new raw release, or a change to
+   the pipeline, the statistics or the API's answers):
 
    ```sh
-   gh workflow run data-build.yml && gh run watch
+   make data
    ```
 
-   Re-run it whenever the pipeline output changes: a new raw release (a
-   new `data_version`), or a pipeline change that leaves the
-   `data_version` as it was — ADR-0020's catalog wording and midyear
-   timing, say — in which case the run overwrites that build in the
-   bucket. Deploys always bake whatever `builds/latest.txt` points at.
+   `make static-views` alone rewrites Change and US States.
 
-2. **Release.** From a clean, up-to-date `main`:
+2. **Rehearse.** Checks the files and builds the site; publishes nothing:
+
+   ```sh
+   make deploy-check
+   ```
+
+3. **Sign in to Cloudflare**, when the last sign-in has expired (Wrangler
+   needs Node 22 or newer; where the shell's own is older, step 4 says the
+   command to use):
+
+   ```sh
+   npx wrangler@4 login
+   ```
+
+4. **Release:**
 
    ```sh
    make deploy TAG=vX.Y.Z
    ```
 
-   The preflight job prints a notice for anything missing; `deploy-api`
-   fails loudly if data was staged but `/health` reports it absent;
-   `deploy-web` ships `data/static/` alongside the front end.
+   It refuses, with the reason, if anything is uncommitted, `main` differs
+   from GitHub, `data/static/` holds anything but the exporters' files of
+   one data build, or Cloudflare is not signed in. Otherwise it builds,
+   publishes, reads the published files back, and pushes the tag.
 
-3. **Verify.** `curl -s https://<cloud-run-url>/health` shows the new
-   `git_sha` and `"data":"ok"`, and the Pages URL serves the new build with
-   the data version in its footer.
-
-Until step 1 is done the deploy still succeeds: the API ships without data
-and says so at `/health`, `/v1/*` returns 503, and the front end has no
-precomputed tier to read — a state the app is required to handle honestly
-rather than a failure to work around.
+If a release is wrong, Cloudflare keeps the earlier ones: dashboard →
+Workers & Pages → flourish-atlas → Deployments → Rollback.

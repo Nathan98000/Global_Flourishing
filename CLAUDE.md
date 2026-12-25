@@ -11,13 +11,13 @@ midyear administration modes), and the phase plan.
 | Path | Contents |
 |---|---|
 | `apps/web/` | React 18 + TS + Vite. Views (`src/views/`: Atlas, Segments (`BreakdownsView`), Codebook (reached from Methods, not the nav — ADR-0021), Methods (renders `docs/METHODS.md` with the diagrams of `src/views/methods/`)) over a static-first fetch layer (`src/api/` — ADR-0009), Observable Plot charts (`src/charts/`, colors are `var(--token)` strings only), design tokens (`src/styles/tokens.css`, one light theme — ADR-0023 — contrast-tested), typed URL state (`src/state/`, API param names, defaults omitted). Tests: vitest (`src/__tests__/`, needs `make web-fixtures`), Playwright journeys (`e2e/`), Lighthouse (`lighthouserc.cjs`) + bundle budget (`scripts/check-budget.mjs`). `src/config.ts` is the only reader of `import.meta.env`. |
-| `services/api/` | FastAPI (`flourish_api`), `create_app()` factory, `FA_*` settings in `config.py`. `/v1` endpoints over a read-only DuckDB (`data.py`; absent data → honest 503s), catalog-validated queries (`queries.py`), frame assembly with filters-as-domains (`frames.py`), ETag/LRU/rate-limit middleware (`ops.py`), every country's correlations precomputed when the image is built (`country_correlations.py`, ADR-0020). Tests run against a synthetic DuckDB (`tests/synthetic_db.py`); `built` marker for real-data tests. |
+| `services/api/` | FastAPI (`flourish_api`), `create_app()` factory, `FA_*` settings in `config.py`. `/v1` endpoints over a read-only DuckDB (`data.py`; absent data → honest 503s), catalog-validated queries (`queries.py`), frame assembly with filters-as-domains (`frames.py`), ETag/LRU/rate-limit middleware (`ops.py`), every country's correlations precomputed when the image is built (`country_correlations.py`, ADR-0020), Change and US States written as files into the static tier by the routes' own functions (`static_views.py`, ADR-0035). Tests run against a synthetic DuckDB (`tests/synthetic_db.py`); `built` marker for real-data tests. |
 | `stats/` | `flourish_stats` — survey-weighted estimators with design-based CIs (Taylor over strata/PSU, Kish fallback), the wave→weight→eligibility table (with the midyear pairings), the plain average over countries behind "All countries" and the coverage its ranked lists need — a question asked in at least half the countries (`averaging.py`, ADR-0020), suppression machinery (serving default: `NO_SUPPRESSION`, ADR-0011 — every cell shown; `FA_SUPPRESSION_*` restores the 50/100 rule), the correlates ranking floor (`CORRELATES_MIN_N`, ADR-0015), the derived-score bin rule (`outcomes.score_bins`) and the US state names (`states.py`). `stats/verify/` holds the R `survey` parity harness. |
 | `pipeline/` | `flourish_pipeline` — codebook parser (`codebook/`), curated overrides (`overrides/*.yaml`), and the run pipeline: ingest → reshape → derive → validate → manifest. `notebooks/01_data_quirks.ipynb` documents the release's surprises. |
 | `data/` | Pipeline outputs; git-ignored except `README.md` and `manifest.json`. |
 | `docs/` | `PROPOSAL.md`, `SETUP.md` (hand-off checklist), `adr/`. |
 | `infra/` | `Dockerfile` (API image, repo root as build context). |
-| `scripts/` | `github-setup.sh` (idempotent milestones/labels/issues/project). |
+| `scripts/` | `github-setup.sh` (idempotent milestones/labels/issues/project), `web_fixtures.py` (the synthetic tier), `release.py` (`make deploy`: check, build, publish to Cloudflare Pages, tag — ADR-0035). |
 
 ## Commands
 
@@ -25,12 +25,16 @@ midyear administration modes), and the phase plan.
 `make typecheck`, `make test`, `make api` (:8080), `make web`,
 `make web-fixtures` (synthetic static tier into `apps/web/public/data` —
 vitest/Playwright/Lighthouse run against it; CI never sees real data),
-`make build`, `make data` (needs `data/raw/`), `make country-correlations`
+`make build`, `make data` (needs `data/raw/`; ends with `make static-views`,
+which writes Change and US States as files — rerun it after any change to
+their estimates), `make country-correlations`
 (every country's correlations beside the built data; the image computes
 its own), `make parity` (R `survey` parity; needs the built data +
-`Rscript`), `make deploy
-TAG=vX.Y.Z` (main only, clean tree; pushes the tag that triggers
-`.github/workflows/deploy.yml`).
+`Rscript`), `make deploy-check` (rehearse a release; publishes nothing),
+`make deploy TAG=vX.Y.Z` (main only, clean tree, from the computer with
+`data/`: publishes to Cloudflare Pages, then tags — ADR-0035; no live
+service runs in production, and `.github/workflows/deploy.yml` is by hand
+only, for the API).
 
 ## Conventions
 

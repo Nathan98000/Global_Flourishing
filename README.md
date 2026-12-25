@@ -32,11 +32,12 @@ export, and every cell shown — small cells included (ADR-0011), with
 intervals that widen honestly; each mark's hover card gives its value,
 its CI and its n (ADR-0022). The app is
 **static-first** ([ADR-0009](docs/adr/ADR-0009-static-first-fetch-layer.md)):
-the common views load from 2,158 precomputed JSON files on the app's own
-origin and the Atlas renders with the API cold, down or data-less;
-custom cuts (filters, second breakdowns, medians, `oriented`) and the
-Phase 5 change and state views fall back to the live `/v1` API, which
-stays envelope-identical by CI contract
+every page but Correlates loads from 2,929 precomputed JSON files on the
+app's own origin and works with no API at all
+([ADR-0035](docs/adr/ADR-0035-change-and-states-as-files-released-without-google.md));
+custom cuts (filters, second breakdowns, the Atlas's medians, `oriented`)
+and Correlates need the `/v1` API — not running in production since
+December 2026 — which stays envelope-identical by CI contract
 ([ADR-0008](docs/adr/ADR-0008-one-envelope-two-tiers.md)) and answers a
 cold start behind a skeleton that grows a progress bar, never a spinner
 ([ADR-0013](docs/adr/ADR-0013-phase-5-serving-and-display.md), which
@@ -64,9 +65,8 @@ make web
 
 then open <http://localhost:5173> — or curl the API directly, e.g.
 `curl 'localhost:8080/v1/aggregate?outcome=sfi&wave=Y1&by=country_code'`
-(docs at <http://localhost:8080/docs>). The production URL is
-`https://flourish-atlas.pages.dev` once the Phase 4 release tag ships
-through the deploy workflow.
+(docs at <http://localhost:8080/docs>). The site is live at
+`https://flourish-atlas.pages.dev`.
 
 ## Architecture
 
@@ -74,9 +74,10 @@ through the deploy workflow.
 flowchart TB
     raw["raw CSVs + codebook PDF<br/>(never in git)"] --> pipeline["pipeline/ (Python)<br/>parse · clean · SFI · aggregates<br/>pandera checks, checksums"]
     pipeline --> data["data/<br/>Parquet · DuckDB · catalog JSON<br/>static aggregates · manifest"]
-    data -- "baked into image" --> api["services/api<br/>FastAPI + DuckDB<br/>Cloud Run (free tier)"]
-    data -- "uploaded to CDN" --> web["apps/web (React + TS)<br/>static-first: precomputed JSON<br/>Cloudflare Pages (free tier)"]
-    web -- "custom cuts" --> api
+    data -- "baked into image" --> api["services/api<br/>FastAPI + DuckDB<br/>local; Cloud Run when hosted"]
+    api -- "Change and US States as files" --> data
+    data -- "make deploy" --> web["apps/web (React + TS)<br/>static-first: precomputed JSON<br/>Cloudflare Pages (free tier)"]
+    web -. "custom cuts, Correlates" .-> api
 ```
 
 ## Repository layout
@@ -110,8 +111,8 @@ make help         # everything else
 
 The web test pyramid runs entirely against that synthetic fixture tier —
 vitest (186 tests), nine Playwright journeys and Lighthouse CI never
-touch real data (the API-only views are served their synthetic responses
-back through route interception). To browse the app over the real build locally, stage the real
+touch real data (Correlates is served its synthetic responses back through
+route interception). To browse the app over the real build locally, stage the real
 tier instead: `rsync -a --delete data/static/ apps/web/public/data/`
 (both paths stay git-ignored; `make web-fixtures` restores the synthetic
 tier).
@@ -124,12 +125,13 @@ run against the outputs and skip automatically when the data is absent.
 
 ## Deployment
 
-`make deploy TAG=vX.Y.Z` (from a clean, up-to-date `main`) pushes a tag; the
-[Deploy workflow](.github/workflows/deploy.yml) then ships the API to Cloud
-Run (via Workload Identity Federation — no key files) and the web app to
-Cloudflare Pages. Until the secrets/variables from
-[docs/SETUP.md](docs/SETUP.md) exist, the workflow runs green and skips the
-deploy jobs with a notice.
+`make deploy TAG=vX.Y.Z` (from a clean, up-to-date `main`, on the computer
+that ran `make data`) checks `data/static/`, builds the web app, publishes
+both to Cloudflare Pages, reads the published copy back and tags the
+release ([scripts/release.py](scripts/release.py)); `make deploy-check`
+does all but publish. [docs/SETUP.md](docs/SETUP.md) §9 has the steps. The
+[Deploy workflow](.github/workflows/deploy.yml) is kept, by hand only, for
+putting the API back on Cloud Run.
 
 ## Phases
 

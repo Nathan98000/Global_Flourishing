@@ -12,13 +12,13 @@ it.
 | [ADR-0004](ADR-0004-codebook-parsed-not-transcribed.md) | Codebook as source of truth, parsed not transcribed | Accepted |
 | [ADR-0005](ADR-0005-stats-as-third-workspace-package.md) | Statistics engine as a third workspace package | Accepted |
 | [ADR-0006](ADR-0006-estimator-design.md) | Estimator design — Taylor linearisation matching R `survey` | Accepted |
-| [ADR-0007](ADR-0007-api-data-tier.md) | API data tier — baked read-only DuckDB, absent-data mode | Accepted |
+| [ADR-0007](ADR-0007-api-data-tier.md) | API data tier — baked read-only DuckDB, absent-data mode | Accepted; releases without the API or the bucket by ADR-0035 |
 | [ADR-0008](ADR-0008-one-envelope-two-tiers.md) | One response envelope for two tiers; request-keyed caching | Accepted |
-| [ADR-0009](ADR-0009-static-first-fetch-layer.md) | Static-first fetch layer | Accepted |
+| [ADR-0009](ADR-0009-static-first-fetch-layer.md) | Static-first fetch layer | Accepted; Change and US States added to the files by ADR-0035 |
 | [ADR-0010](ADR-0010-frontend-rendering-stack.md) | Front-end rendering stack | Accepted; the ranked charts' `role="img"` node revised by ADR-0032 (a labelled group) |
 | [ADR-0011](ADR-0011-small-cells-shown.md) | Small cells are shown, not withheld (policy default; env-restorable) | Accepted; the flag set at 30 people by ADR-0031 |
 | [ADR-0012](ADR-0012-visual-identity.md) | Visual identity — warm paper, serif structure, quiet controls | Accepted; the dark theme removed by ADR-0023 |
-| [ADR-0013](ADR-0013-phase-5-serving-and-display.md) | Phase 5 — API-only views, a progress affordance that is not a spinner, retention kept off the screen | Accepted; the adjusted state weights off the US States page by ADR-0034 |
+| [ADR-0013](ADR-0013-phase-5-serving-and-display.md) | Phase 5 — API-only views, a progress affordance that is not a spinner, retention kept off the screen | Accepted; the adjusted state weights off the US States page by ADR-0034; Change and US States as files by ADR-0035 |
 | [ADR-0014](ADR-0014-adjusted-associations.md) | Phase 6 — adjusted associations on numpy, the `svyglm` sandwich, a fixed control set, ranked correlations without intervals | Accepted |
 | [ADR-0015](ADR-0015-label-aligned-signs-and-display-rules.md) | Signed statistics follow the label; categorical change in share; a ranking floor; binned derived scores | Accepted |
 | [ADR-0016](ADR-0016-home-page-design-pass.md) | The home-page design pass — no world map, interval-only tooltips, no orient checkbox, scale endpoints, server-owned subtopics | Accepted; tooltip format and the data table's n superseded by ADR-0022; the two-step picker and its Subtopic step revised by ADR-0029 (the one question picker's browse column) |
@@ -40,3 +40,4 @@ it.
 | [ADR-0032](ADR-0032-ranked-chart-rows-read-by-keyboard.md) | A ranked chart's rows read by keyboard — one tab stop, ↑ ↓ Home End, each row's card on focus — its chart node a labelled group, not an image | Accepted; row names carry their values, and Change and Segments read by keyboard, by ADR-0033; a mouse and a tap open the same card by ADR-0034 |
 | [ADR-0033](ADR-0033-fixes-from-the-third-design-review.md) | Fixes from the third design review: keyboard rows on Change and Segments, values in row names, no outage band (nav marks, one health retry), Correlates' answer on a phone's first screen, the question carried by the nav, Segments' rows per country and its phone stepper, gzip and transitions on request | Accepted |
 | [ADR-0034](ADR-0034-bolder-marks-one-card-no-adjustment-box.md) | Bolder marks (9 px dots drawn as given, 3 px intervals, no ring), one hover card for mouse, tap and keyboard that always fits the chart, and no adjustment box on US States (an old `adj` link still opens) | Accepted |
+| [ADR-0035](ADR-0035-change-and-states-as-files-released-without-google.md) | Change and US States as files written by the API's own code; a site with no live service; releases from the owner's computer straight to Cloudflare Pages, without Google Cloud | Accepted |
