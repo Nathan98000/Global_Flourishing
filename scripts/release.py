@@ -14,9 +14,11 @@ place that has both them and the code. So the release runs here:
 5. publish to Cloudflare Pages, and read the published copy back;
 6. tag the commit and push the tag, so a tag always names what went live.
 
-`make deploy-check` stops after step 4 and publishes nothing. API_BASE_URL
-names a live data service, if one is ever run again; without it the site
-is built to ask for none.
+`make deploy-check` stops after step 4 and publishes nothing. The site is
+built for the live data service API_BASE_URL names — in the environment,
+or in `.env.release`, where `make service` notes it (ADR-0036) — once the
+service answers with the same data as the files; with none named, or
+API_BASE_URL=none, the site is built to ask for none.
 """
 
 from __future__ import annotations
@@ -37,10 +39,15 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TIER = REPO_ROOT / "data" / "static"
 DIST = REPO_ROOT / "apps" / "web" / "dist"
+#: Where `make service` notes the live service's address; git-ignored.
+ENV_FILE = REPO_ROOT / ".env.release"
 WRANGLER = "wrangler@4"
 NODE_MAJOR = 22
 #: Where a newer Node may be when the shell's is too old for Wrangler.
 NODE_HOMES = ("/opt/homebrew/bin", "/usr/local/bin")
+
+#: How long the site waits for the service to wake before it says offline.
+WAKE_MS = 30_000
 
 #: Cloudflare Pages' free limits: files in a site, bytes in a file.
 MAX_FILES = 20_000
@@ -126,9 +133,8 @@ def git(*arguments: str) -> str:
     return text
 
 
-def check_git(tag: str) -> None:
-    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
-        raise ReleaseError(f"'{tag}' is not a version like v1.2.3")
+def check_main() -> None:
+    """What goes out is `main`, committed and on GitHub."""
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
     if branch != "main":
         raise ReleaseError(f"on '{branch}': releases are cut from main")
@@ -137,6 +143,12 @@ def check_git(tag: str) -> None:
     git("fetch", "--tags", "origin", "main")
     if git("rev-parse", "HEAD") != git("rev-parse", "origin/main"):
         raise ReleaseError("main here and main on GitHub differ")
+
+
+def check_git(tag: str) -> None:
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+        raise ReleaseError(f"'{tag}' is not a version like v1.2.3")
+    check_main()
     if git("tag", "--list", tag):
         raise ReleaseError(f"{tag} already exists")
 
@@ -168,9 +180,48 @@ def check_sign_in(env: Mapping[str, str]) -> None:
         )
 
 
-def build(env: Mapping[str, str]) -> None:
-    service = os.environ.get("API_BASE_URL") or "none"
-    web = {**env, "VITE_API_BASE_URL": service}
+def service_address(env_file: Path = ENV_FILE) -> str:
+    """The live service the site is to be built for, or `none`."""
+    if named := os.environ.get("API_BASE_URL"):
+        return named.rstrip("/")
+    lines = env_file.read_text().splitlines() if env_file.exists() else []
+    noted = [line.split("=", 1)[1].strip() for line in lines if line.startswith("API_BASE_URL=")]
+    return noted[-1].rstrip("/") if noted and noted[-1] else "none"
+
+
+def service_health(url: str) -> dict[str, Any] | None:
+    """What the service says of itself; None when it does not answer."""
+    request = urllib.request.Request(f"{url}/health", headers={"User-Agent": "release-check"})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.load(response)
+    except (OSError, ValueError):
+        return None
+
+
+def service_problems(url: str, data_version: str, tries: int = 8) -> list[str]:
+    """Why a site should not be built for the service at `url`, which may
+    have to wake first."""
+    for attempt in range(tries):
+        if attempt:
+            time.sleep(5)
+        health = service_health(url)
+        if health is not None:
+            break
+    else:
+        return [f"{url} does not answer (API_BASE_URL=none builds the site without it)"]
+    if health.get("data") != "ok":
+        return [f"{url} has no data: run `make service`"]
+    if health.get("data_version") != data_version:
+        return [
+            f"{url} serves data {health.get('data_version')}, the files are {data_version}: "
+            "run `make service`"
+        ]
+    return []
+
+
+def build(env: Mapping[str, str], service: str) -> None:
+    web = {**env, "VITE_API_BASE_URL": service, "VITE_API_WAKE_MS": str(WAKE_MS)}
     run(["pnpm", "-C", "apps/web", "build"], web)
     run(["pnpm", "-C", "apps/web", "budget"], web)
     # Whatever `public/data` held (the tests' made-up files, perhaps) goes:
@@ -234,10 +285,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         problems = tier_problems(TIER, manifest["data_version"])
         if problems:
             raise ReleaseError("data/static is not ready:\n  - " + "\n  - ".join(problems))
+        service = service_address()
+        print(f"release: live data service: {service}")
+        if service != "none":
+            problems = service_problems(service, manifest["data_version"])
+            if problems:
+                raise ReleaseError("the live service is not ready:\n  - " + "\n  - ".join(problems))
         env = node_env()
         if not args.check:
             check_sign_in(env)
-        build(env)
+        build(env, service)
         if problems := site_problems(DIST):
             raise ReleaseError("the built site is not ready:\n  - " + "\n  - ".join(problems))
         files = sum(1 for path in DIST.rglob("*") if path.is_file())

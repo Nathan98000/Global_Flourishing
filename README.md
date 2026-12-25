@@ -36,8 +36,9 @@ every page but Correlates loads from 2,929 precomputed JSON files on the
 app's own origin and works with no API at all
 ([ADR-0035](docs/adr/ADR-0035-change-and-states-as-files-released-without-google.md));
 custom cuts (filters, second breakdowns, the Atlas's medians, `oriented`)
-and Correlates need the `/v1` API — not running in production since
-December 2026 — which stays envelope-identical by CI contract
+and Correlates need the `/v1` API, on Railway's free plan
+([ADR-0036](docs/adr/ADR-0036-live-service-on-railway.md)), which stays
+envelope-identical by CI contract
 ([ADR-0008](docs/adr/ADR-0008-one-envelope-two-tiers.md)) and answers a
 cold start behind a skeleton that grows a progress bar, never a spinner
 ([ADR-0013](docs/adr/ADR-0013-phase-5-serving-and-display.md), which
@@ -74,7 +75,7 @@ then open <http://localhost:5173> — or curl the API directly, e.g.
 flowchart TB
     raw["raw CSVs + codebook PDF<br/>(never in git)"] --> pipeline["pipeline/ (Python)<br/>parse · clean · SFI · aggregates<br/>pandera checks, checksums"]
     pipeline --> data["data/<br/>Parquet · DuckDB · catalog JSON<br/>static aggregates · manifest"]
-    data -- "baked into image" --> api["services/api<br/>FastAPI + DuckDB<br/>local; Cloud Run when hosted"]
+    data -- "make service" --> api["services/api<br/>FastAPI + DuckDB<br/>Railway (free plan)"]
     api -- "Change and US States as files" --> data
     data -- "make deploy" --> web["apps/web (React + TS)<br/>static-first: precomputed JSON<br/>Cloudflare Pages (free tier)"]
     web -. "custom cuts, Correlates" .-> api
@@ -129,8 +130,10 @@ run against the outputs and skip automatically when the data is absent.
 that ran `make data`) checks `data/static/`, builds the web app, publishes
 both to Cloudflare Pages, reads the published copy back and tags the
 release ([scripts/release.py](scripts/release.py)); `make deploy-check`
-does all but publish. [docs/SETUP.md](docs/SETUP.md) §9 has the steps. The
-[Deploy workflow](.github/workflows/deploy.yml) is kept, by hand only, for
+does all but publish. `make service` puts the live data service on Railway
+from the same computer ([scripts/service.py](scripts/service.py)), and
+the next release is built for it. [docs/SETUP.md](docs/SETUP.md) §9 and
+§10 have the steps. The [Deploy workflow](.github/workflows/deploy.yml) is kept, by hand only, for
 putting the API back on Cloud Run.
 
 ## Phases

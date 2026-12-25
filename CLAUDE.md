@@ -17,7 +17,7 @@ midyear administration modes), and the phase plan.
 | `data/` | Pipeline outputs; git-ignored except `README.md` and `manifest.json`. |
 | `docs/` | `PROPOSAL.md`, `SETUP.md` (hand-off checklist), `adr/`. |
 | `infra/` | `Dockerfile` (API image, repo root as build context). |
-| `scripts/` | `github-setup.sh` (idempotent milestones/labels/issues/project), `web_fixtures.py` (the synthetic tier), `release.py` (`make deploy`: check, build, publish to Cloudflare Pages, tag — ADR-0035). |
+| `scripts/` | `github-setup.sh` (idempotent milestones/labels/issues/project), `web_fixtures.py` (the synthetic tier), `release.py` (`make deploy`: check, build, publish to Cloudflare Pages, tag — ADR-0035), `service.py` (`make service`: the live service onto Railway — ADR-0036). |
 
 ## Commands
 
@@ -28,13 +28,14 @@ vitest/Playwright/Lighthouse run against it; CI never sees real data),
 `make build`, `make data` (needs `data/raw/`; ends with `make static-views`,
 which writes Change and US States as files — rerun it after any change to
 their estimates), `make country-correlations`
-(every country's correlations beside the built data; the image computes
-its own), `make parity` (R `survey` parity; needs the built data +
+(every country's correlations beside the built data; `make service` sends
+the file, and an image without a current one computes its own), `make parity` (R `survey` parity; needs the built data +
 `Rscript`), `make deploy-check` (rehearse a release; publishes nothing),
 `make deploy TAG=vX.Y.Z` (main only, clean tree, from the computer with
-`data/`: publishes to Cloudflare Pages, then tags — ADR-0035; no live
-service runs in production, and `.github/workflows/deploy.yml` is by hand
-only, for the API).
+`data/`: publishes to Cloudflare Pages, then tags — ADR-0035), `make
+service` (same conditions: the live service onto Railway, before the
+release when the data or the API changed — ADR-0036;
+`.github/workflows/deploy.yml`, by hand only, is the Cloud Run way).
 
 ## Conventions
 
@@ -114,7 +115,10 @@ only, for the API).
 - **Never invent cloud identifiers.** Project IDs, regions, URLs come from
   GitHub secrets/variables named in `docs/SETUP.md`; deploy jobs skip
   cleanly when they are absent.
-- **Free tiers only.** Cloud Run: 512 MiB, 1 CPU, min 0, max 2 instances.
+- **Free tiers only.** Railway: 512 MB, 1 CPU, $5 of use a month, asleep
+  when idle (ADR-0036); Cloud Run, if used again: 512 MiB, 1 CPU, min 0,
+  max 2 instances. Uncached `/v1` requests are computed one at a time
+  (`FA_REQUESTS_AT_ONCE`): ten heavy ones together exceed 512 MB.
 - **Health endpoint is `/health`, never `/healthz`.** Cloud Run's front end
   intercepts the exact path `/healthz` on `*.run.app` and returns its own 404
   before the container sees the request.

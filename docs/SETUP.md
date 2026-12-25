@@ -1,11 +1,11 @@
 # SETUP.md — hand-off checklist
 
 Everything only the repo owner can do. **To release the site you need only
-§9**: since December 2026 it is published straight to Cloudflare from this
-computer (ADR-0035). Sections 0, 1, 3, 4, 7 and 8 set up the live data
-service on Google Cloud; they are kept for anyone who wants to run it
-again, and nothing on the site depends on them but Correlates, the Atlas's
-Median and Segments' second split.
+§9**, and for the live data service behind Correlates, the Atlas's Median
+and Segments' second split **§10**: since December 2026 both go out from
+this computer, to Cloudflare (ADR-0035) and Railway (ADR-0036). Sections
+0, 1, 3, 4, 7 and 8 set up the service on Google Cloud instead; nothing
+uses them today, and they are kept for anyone who wants that host again.
 
 Each step is copy-pasteable; replace the `export` values in step 0 with
 your own.
@@ -264,3 +264,44 @@ From the computer that has `data/`, on a clean, up-to-date `main`:
 
 If a release is wrong, Cloudflare keeps the earlier ones: dashboard →
 Workers & Pages → flourish-atlas → Deployments → Rollback.
+
+## 10. The live data service on Railway
+
+Free, with no payment card: $5 of use a month, after which it stops until
+the next month (it is never billed). It holds the built database — each
+respondent's answers — so it is uploaded from this computer, never through
+GitHub.
+
+**Once.** Sign in (this also makes the account), then create the project
+and its service, from the repository folder:
+
+```sh
+npx @railway/cli@5 login
+```
+
+```sh
+npx @railway/cli@5 init --name flourish-atlas
+```
+
+```sh
+npx @railway/cli@5 add --service api
+```
+
+**Each time the data or the API's code changes**, on a clean, up-to-date
+`main` — before the release (§9), which refuses to publish files of one
+data build for a service with another:
+
+```sh
+make service
+```
+
+It gathers only what the service needs, uploads it, waits for Railway to
+build and start it, checks its answer, and notes its address in
+`.env.release` (git-ignored), where `make deploy` finds it.
+`make service-check` gathers and checks without uploading.
+
+To publish the site without the service:
+
+```sh
+API_BASE_URL=none make deploy TAG=vX.Y.Z
+```

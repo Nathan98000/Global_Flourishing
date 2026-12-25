@@ -3,7 +3,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup data data-validate parity loadtest gen-client api static-views country-correlations web web-fixtures lint format typecheck test build docker-build docker-run deploy-check deploy clean
+.PHONY: help setup data data-validate parity loadtest gen-client api static-views country-correlations web web-fixtures lint format typecheck test build docker-build docker-run service-check service deploy-check deploy clean
 
 help: ## List available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -41,7 +41,7 @@ web: ## Run the Vite dev server
 static-views: ## Write Change and US States as files into data/static (ADR-0035; `make data` ends with it)
 	uv run python -m flourish_api.static_views
 
-country-correlations: ## Precompute every country's correlations beside data/flourish.duckdb (the image does this itself)
+country-correlations: ## Precompute every country's correlations beside data/flourish.duckdb (`make service` uploads the file)
 	uv run python -m flourish_api.country_correlations
 
 web-fixtures: ## Synthetic static tier into apps/web/public/data (vitest/Playwright/Lighthouse)
@@ -74,6 +74,12 @@ docker-build: ## Build the API image (repo root as context)
 docker-run: ## Run the API image on :8080 and curl /health
 	docker run -d --rm -p 8080:8080 --name flourish-api flourish-api
 	@sleep 2 && curl -fsS localhost:8080/health && echo && docker stop flourish-api
+
+service-check: ## Gather what the live service is built from and check it; uploads nothing
+	uv run python scripts/service.py --check
+
+service: ## Put the live data service on Railway from this computer (ADR-0036)
+	uv run python scripts/service.py
 
 deploy-check: ## Check data/static and build the site as a release would; publishes nothing
 	uv run python scripts/release.py --check

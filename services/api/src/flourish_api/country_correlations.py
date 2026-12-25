@@ -9,7 +9,8 @@ country's sweep already takes about 2 s. So each country's correlation
 of every pair of questions the views can ask for is computed once, from
 the staged data, when the image is built (``infra/Dockerfile`` runs
 ``python -m flourish_api.country_correlations``; locally, ``make
-country-correlations``), and served from memory.
+country-correlations``, whose file an image built from this computer
+keeps, ADR-0036), and served from memory.
 
 The file holds, for each frame a correlation can take (the wave, and at
 the midyear survey the wave the other questions' answers come from) and
@@ -316,6 +317,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--out", type=Path, help="where to write (default: FA_COUNTRY_CORRELATIONS_PATH)"
     )
+    parser.add_argument(
+        "--if-needed", action="store_true", help="keep a file already made from this data build"
+    )
     args = parser.parse_args(argv)
     settings = Settings()
     store = DataStore(settings)
@@ -326,6 +330,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 0
     out: Path = args.out or settings.country_correlations_file
+    if args.if_needed and load(out, store) is not None:
+        print(f"flourish_api.country_correlations: {out} is of this data build; kept")
+        store.close()
+        return 0
     started = time.perf_counter()
     count = write(store, out)
     print(

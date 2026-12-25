@@ -716,6 +716,29 @@ def test_a_file_for_another_build_or_estimator_is_ignored(
     store.close()
 
 
+def test_a_build_keeps_a_file_of_its_own_data_and_replaces_any_other(
+    synthetic_data_dir: Path,
+    precomputed: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The image a computer with the data uploads is built with its file
+    (ADR-0036); one of another build or estimator is computed again."""
+    out = tmp_path / "country_correlations.parquet"
+    out.write_bytes(precomputed.read_bytes())
+    monkeypatch.setenv("FA_DATA_PATH", str(synthetic_data_dir / "flourish.duckdb"))
+    computed: list[Path] = []
+    monkeypatch.setattr(
+        country_correlations, "write", lambda _store, path: computed.append(path) or 0
+    )
+    assert country_correlations.main(["--if-needed", "--out", str(out)]) == 0
+    assert computed == [] and "kept" in capsys.readouterr().out
+    monkeypatch.setattr(country_correlations, "FORMAT", country_correlations.FORMAT + 1)
+    assert country_correlations.main(["--if-needed", "--out", str(out)]) == 0
+    assert computed == [out]
+
+
 # --- no correlation: one person, or one answer --------------------------------
 
 #: Otherland's one person who answered LONELY (Testland's respondent 1 again).
