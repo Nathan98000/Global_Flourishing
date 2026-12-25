@@ -7,10 +7,25 @@ export const API_BASE_URL: string =
  * could answer reads as offline, at once and without a request. */
 export const HAS_LIVE_SERVICE: boolean = API_BASE_URL !== 'none'
 
-// The health check is retried once, this long after a failure, before
-// the live service counts as offline (H6: a blip, a 429 or a cold start
-// marked it offline for the whole visit). At once under the test runner.
-export const HEALTH_RETRY_DELAY_MS: number = import.meta.env.MODE === 'test' ? 0 : 3000
+/** The pauses between tries while the live service wakes: a second, two,
+ * three… up to five apart, `total` ms in all. */
+export function wakeDelays(total: number): number[] {
+  const delays: number[] = []
+  for (let left = total, next = 1000; left > 0; left -= next, next = Math.min(next + 1000, 5000)) {
+    delays.push(Math.min(next, left))
+  }
+  return delays
+}
+
+// The service sleeps when nobody asks it anything, and what reaches it
+// first may fail while it wakes (ADR-0036). So a request that does not get
+// through is tried again for this long before the service counts as
+// offline — 3 s unless the release says longer (scripts/release.py), which
+// also covers a blip (H6). One more try, at once, under the test runner.
+export const API_WAKE_DELAYS_MS: readonly number[] =
+  import.meta.env.MODE === 'test'
+    ? [0]
+    : wakeDelays(Number(import.meta.env.VITE_API_WAKE_MS ?? 3000))
 
 // The static aggregate tier, served from the app's own origin (deploy-web
 // rsyncs it into public/data). Overridable for unusual hosting only.

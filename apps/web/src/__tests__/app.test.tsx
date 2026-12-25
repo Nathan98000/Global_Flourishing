@@ -683,6 +683,33 @@ test('the health check is retried once: a blip does not mark the service offline
   expect(await screen.findByRole('radio', { name: 'Median' })).not.toBeDisabled()
 })
 
+test('while the service is still waking nothing is called offline (ADR-0036)', async () => {
+  let wake: (response: Response) => void = () => undefined
+  const asleep = new Promise<Response>((resolve) => {
+    wake = resolve
+  })
+  mockFetch(staticTier)
+  const tierFetch = globalThis.fetch
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL) =>
+      String(input).endsWith('/health') ? asleep : tierFetch(input),
+    ),
+  )
+  await renderAt('/')
+  const nav = screen.getByRole('navigation', { name: 'Main' })
+  await screen.findByText(/^Mean score, 0–10/)
+  expect(within(nav).getByRole('link', { name: 'Correlates' })).toBeInTheDocument()
+  expect(within(nav).queryByText('offline')).toBeNull()
+  wake(
+    new Response(JSON.stringify({ ...okHealth, data: 'absent' }), {
+      headers: { 'content-type': 'application/json' },
+    }),
+  )
+  // Only its answer marks the page that needs it.
+  expect(await within(nav).findByText('no data')).toBeInTheDocument()
+})
+
 test('offline, Median says why it is unavailable, and a median link shows the mean without blame', async () => {
   mockFetch({ ...staticTier, '/health': new TypeError('fetch failed') })
   for (const stat of ['quantile', 'median']) {

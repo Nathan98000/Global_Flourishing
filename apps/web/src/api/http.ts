@@ -12,9 +12,15 @@
 // If-None-Match round trip (a 304 when the data version is unchanged).
 // That also covers entries a browser stored under the API's old fixed
 // max-age. The static tier is served with revalidation and stays as is.
+//
+// The live service sleeps when nobody asks it anything (ADR-0036), and a
+// request that finds it waking gets the host's own error page: a 502 no
+// other origin may read, so a network failure here. `fetchApiJson` tries
+// again while it wakes; an answer of the service's own, an error
+// included, is never asked for twice.
 
-import { HAS_LIVE_SERVICE } from '../config'
-import { NetworkError, errorFromResponse } from './errors'
+import { API_WAKE_DELAYS_MS, HAS_LIVE_SERVICE } from '../config'
+import { ApiError, NetworkError, errorFromResponse } from './errors'
 
 export const STATIC_MISS = Symbol('static-miss')
 
@@ -40,8 +46,8 @@ export async function fetchStaticJson<T>(url: string): Promise<T | typeof STATIC
   }
 }
 
-/** Fetch an API endpoint; throws ApiError for HTTP failures, NetworkError otherwise. */
-export async function fetchApiJson<T>(url: string): Promise<T> {
+/** Ask the live service once; throws ApiError for HTTP failures, NetworkError otherwise. */
+export async function askApiOnce<T>(url: string): Promise<T> {
   if (!HAS_LIVE_SERVICE) throw new NetworkError('this site has no live data service')
   let response: Response
   try {
@@ -51,4 +57,36 @@ export async function fetchApiJson<T>(url: string): Promise<T> {
   }
   if (!response.ok) throw await errorFromResponse(response)
   return (await response.json()) as T
+}
+
+/** Nothing of the service's own came back: it is asleep, waking or gone. */
+function notReached(error: unknown): boolean {
+  return (
+    error instanceof NetworkError ||
+    (error instanceof ApiError && (error.status === 502 || error.status === 504))
+  )
+}
+
+/** The service was waited for in full and never answered: from then on a
+ * request asks once, so a real outage is waited out only once a visit. */
+let waitedInVain = false
+
+/** Fetch an API endpoint, waiting for a sleeping service to wake. */
+export async function fetchApiJson<T>(url: string): Promise<T> {
+  const delays = HAS_LIVE_SERVICE && !waitedInVain ? API_WAKE_DELAYS_MS : []
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const answer = await askApiOnce<T>(url)
+      waitedInVain = false
+      return answer
+    } catch (error) {
+      if (!notReached(error)) throw error
+      const delay = delays[attempt]
+      if (delay === undefined) {
+        waitedInVain = true
+        throw error
+      }
+      await new Promise((resolve) => setTimeout(resolve, delay))
+    }
+  }
 }

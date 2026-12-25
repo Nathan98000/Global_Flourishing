@@ -1,11 +1,11 @@
 // Boot data: /data/meta.json first (the app must paint with the API cold,
 // down, or data-less — ADR-0009), /v1/meta as fallback. One /health ping
-// on mount reports the live tier honestly and warms a scaled-to-zero
-// Cloud Run instance while the visitor reads a static chart.
+// on mount reports the live tier honestly and wakes a sleeping service
+// (ADR-0036) while the visitor reads a static chart.
 
 import { useQuery } from '@tanstack/react-query'
-import { API_BASE_URL, HAS_LIVE_SERVICE, HEALTH_RETRY_DELAY_MS, STATIC_BASE_URL } from '../config'
-import { STATIC_MISS, fetchApiJson, fetchStaticJson } from './http'
+import { API_BASE_URL, API_WAKE_DELAYS_MS, HAS_LIVE_SERVICE, STATIC_BASE_URL } from '../config'
+import { STATIC_MISS, askApiOnce, fetchApiJson, fetchStaticJson } from './http'
 import type { ApiHealth, Meta } from './types'
 
 export type Tier = 'static' | 'api'
@@ -26,20 +26,22 @@ export function useMeta() {
   return useQuery({ queryKey: ['meta'], queryFn: fetchMeta })
 }
 
-/** The live service's health. A failure is tried once more, about 3 s
- * later, before the service counts as offline (H6); every other query
- * keeps the app's `retry: false`. */
+/** The live service's health, asked again while the service may be waking
+ * (API_WAKE_DELAYS_MS) before it counts as offline (H6). The retries are
+ * the query's own, so a page can tell a first failure from the last
+ * (`failureCount`); every other query keeps the app's `retry: false`. */
 export function useHealth() {
   return useQuery({
     queryKey: ['health'],
-    queryFn: () => fetchApiJson<ApiHealth>(`${API_BASE_URL}/health`),
-    retry: HAS_LIVE_SERVICE ? 1 : 0,
-    retryDelay: HEALTH_RETRY_DELAY_MS,
+    queryFn: () => askApiOnce<ApiHealth>(`${API_BASE_URL}/health`),
+    retry: HAS_LIVE_SERVICE ? API_WAKE_DELAYS_MS.length : 0,
+    retryDelay: (attempt) => API_WAKE_DELAYS_MS[attempt] ?? 0,
   })
 }
 
 export type BootState =
   | 'loading'
+  | 'waking' // static tier answers; the API has not said yet
   | 'ready' // static tier + live API
   | 'static-only' // static tier answers; the API is unreachable or data-less
   | 'api-only' // no static tier shipped; everything hits the API
@@ -61,8 +63,9 @@ export function useBootStatus(): BootStatus {
   const apiHasData = health.isSuccess && health.data.data === 'ok'
   let state: BootState = 'loading'
   if (meta.isSuccess) {
-    if (meta.data.source === 'static') state = apiHasData ? 'ready' : 'static-only'
-    else state = 'api-only'
+    if (meta.data.source === 'api') state = 'api-only'
+    else if (health.isPending) state = 'waking'
+    else state = apiHasData ? 'ready' : 'static-only'
   } else if (meta.isError) {
     // fetchMeta already fell back static → API, so this is both tiers.
     state = 'no-data'
