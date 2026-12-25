@@ -3,9 +3,9 @@
 - **`Dockerfile`** — the API image (FastAPI + uvicorn; from Phase 3 the DuckDB
   file is baked in alongside). Build from the repo root:
   `make docker-build`, run locally with `make docker-run`.
-- **Railway** runs the API (`railway.json`, ADR-0036): the free plan, 512 MB
-  and one processor, asleep when idle; `make service` uploads it
-  (`scripts/service.py`).
+- **Railway** runs the API (ADR-0036): the free plan, 512 MB
+  and one processor, asleep when idle; `make service` sets
+  it up and uploads it (`scripts/service.py`).
 - **Cloud Run** ran the API until December 2026 (ADR-0035), and can again: `--allow-unauthenticated --port=8080
   --memory=512Mi --cpu=1 --min-instances=0 --max-instances=2` (free tier,
   scale-to-zero).

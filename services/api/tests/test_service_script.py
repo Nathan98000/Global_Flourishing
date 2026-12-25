@@ -47,7 +47,8 @@ def test_the_folder_is_the_service_and_its_three_data_files(
         "infra/data-stage/manifest.json",
         "infra/data-stage/country_correlations.parquet",
     }
-    assert {"railway.json", "uv.lock", "infra/Dockerfile"} <= sent
+    # Railway builds the Dockerfile at the top of what it is sent.
+    assert {"Dockerfile", "uv.lock"} <= sent
     assert "services/api/src/flourish_api/main.py" in sent
     assert not any("tests/" in name or "verify/" in name for name in sent)
 
@@ -137,7 +138,40 @@ def test_a_release_waits_for_the_service_and_wants_the_same_data(
     assert (found == []) if problem is None else (problem in found[0])
 
 
-def test_railway_builds_this_dockerfile_and_asks_health() -> None:
-    settings = json.loads((ROOT / "infra" / "railway.json").read_text())
-    assert (ROOT / settings["build"]["dockerfilePath"]).exists()
-    assert settings["deploy"]["healthcheckPath"] == "/health"
+@pytest.mark.parametrize(
+    ("deploy", "sent"),
+    [
+        ({}, {"healthcheckPath": "/health", "sleepApplication": True}),
+        ({"healthcheckPath": "/health"}, {"sleepApplication": True}),
+        ({"healthcheckPath": "/health", "sleepApplication": True, "x": 1}, None),
+    ],
+)
+def test_railway_is_told_only_the_settings_it_lacks(
+    service: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    deploy: dict[str, Any],
+    sent: dict[str, Any] | None,
+) -> None:
+    """A change starts a build on Railway, so none is sent for nothing."""
+    given_to: list[str] = []
+
+    def answer(_env: object, *arguments: str, given: str = "") -> str:
+        if arguments[1] == "edit":
+            given_to.append(given)
+            return "{}"
+        return "> Environment production\n" + json.dumps({"services": {"id": {"deploy": deploy}}})
+
+    monkeypatch.setattr(service, "railway", answer)
+    service.set_up({})
+    if sent is None:
+        assert given_to == []
+    else:
+        assert [json.loads(text) for text in given_to] == [{"services": {"id": {"deploy": sent}}}]
+
+
+def test_a_project_with_other_services_is_left_alone(
+    service: ModuleType, release: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "railway", lambda *_: '{"services": {"a": {}, "b": {}}}')
+    with pytest.raises(release.ReleaseError, match="2 services, not one"):
+        service.set_up({})

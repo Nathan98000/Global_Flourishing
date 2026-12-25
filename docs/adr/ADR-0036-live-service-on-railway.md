@@ -35,7 +35,9 @@ the database and `data/static/` are of one build; copies exactly what the
 image is built from — the code, the lock file, the database, its manifest
 and the countries' correlations — into an empty folder; refuses anything
 else in it; uploads that folder; and reads `/health` back for this commit
-and this data. The database holds each respondent's answers: it goes to
+and this data. Railway's settings (the health check, asleep when idle) are
+set by the same command: its settings file, `railway.json`, is not read
+for new services. The database holds each respondent's answers: it goes to
 the private service only, never to GitHub, and the API answers with
 aggregates only, as before. `make service-check` uploads nothing.
 

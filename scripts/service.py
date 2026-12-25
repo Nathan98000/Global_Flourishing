@@ -11,8 +11,9 @@ out from the computer that has the data, never through GitHub:
 2. copy exactly what the image is built from into an empty folder — the
    code, the lock file, and the three data files — and refuse anything else;
 3. refuse unless Railway is signed in and a service is linked;
-4. tell the service who may ask it (the site's address) and which commit
-   it is, upload the folder, and wait for Railway to build and start it;
+4. set how Railway runs it (the health check, asleep when idle), who may
+   ask it (the site's address) and which commit it is; upload the folder,
+   and wait for Railway to build and start it;
 5. read `/health` back: this commit, this data;
 6. note its address in `.env.release` (git-ignored), where the next
    `make deploy` finds it.
@@ -26,6 +27,7 @@ import argparse
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -51,12 +53,17 @@ DATA = REPO_ROOT / "data"
 RAILWAY = "@railway/cli@5"
 DEFAULT_ORIGIN = "https://flourish-atlas.pages.dev"
 
-#: What the image is built from (infra/Dockerfile), by its place in the
-#: folder; the tests and R parity files stay behind.
+#: How Railway runs the service. (Its settings file, railway.json, is not
+#: read for a service made since December 2026.)
+DEPLOY = {"healthcheckPath": "/health", "sleepApplication": True}
+
+#: What the image is built from, by its place in the folder; the tests and
+#: R parity files stay behind. Railway builds the Dockerfile it finds at
+#: the top, so `infra/Dockerfile` goes there.
+DOCKERFILE = "Dockerfile"
 CODE = (
     "pyproject.toml",
     "uv.lock",
-    "infra/Dockerfile",
     "pipeline/pyproject.toml",
     "services/api/pyproject.toml",
     "services/api/src",
@@ -78,8 +85,7 @@ def stage(folder: Path, root: Path = REPO_ROOT, data: Path = DATA) -> None:
             shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__", ".*"))
         else:
             shutil.copyfile(source, target)
-    # Railway reads its settings from the top of what it is sent.
-    shutil.copyfile(root / "infra" / "railway.json", folder / "railway.json")
+    shutil.copyfile(root / "infra" / "Dockerfile", folder / DOCKERFILE)
     (folder / STAGE).mkdir(parents=True)
     for name in DATA_FILES:
         if not (data / name).exists():
@@ -96,17 +102,46 @@ def stage_problems(folder: Path) -> list[str]:
         for path in folder.rglob("*")
         if path.is_file()
         and (name := path.relative_to(folder).as_posix()) not in wanted
-        and name not in {*CODE, "railway.json"}
+        and name not in {*CODE, DOCKERFILE}
         and path.suffix not in {".py", ".typed"}
     ]
     return [f"{name} is not part of the service" for name in sorted(odd)]
 
 
-def railway(env: Mapping[str, str], *arguments: str) -> str:
-    code, text = output(["npx", "--yes", RAILWAY, *arguments], env)
-    if code != 0:
+def railway(env: Mapping[str, str], *arguments: str, given: str = "") -> str:
+    """Railway's answer to a command (`given`: what it reads as its input)."""
+    result = subprocess.run(
+        ["npx", "--yes", RAILWAY, *arguments],
+        cwd=REPO_ROOT,
+        env=env,
+        input=given,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        text = (result.stdout + result.stderr).strip()
         raise ReleaseError(f"`railway {' '.join(arguments[:2])}` failed: {text}")
-    return text
+    return result.stdout
+
+
+def json_in(text: str) -> Any:
+    """The JSON in an answer, after the lines (`> …`) printed before it."""
+    start = min((at for at in (text.find("{"), text.find("[")) if at >= 0), default=-1)
+    return json.JSONDecoder().raw_decode(text[start:])[0] if start >= 0 else None
+
+
+def set_up(env: Mapping[str, str]) -> None:
+    """Give the service the settings in `DEPLOY` it does not have yet."""
+    services = json_in(railway(env, "environment", "config", "--json")).get("services", {})
+    if len(services) != 1:
+        raise ReleaseError(f"the Railway project has {len(services)} services, not one")
+    [(service, now)] = services.items()
+    deploy = now.get("deploy", {})
+    missing = {key: value for key, value in DEPLOY.items() if deploy.get(key) != value}
+    if missing:
+        change = json.dumps({"services": {service: {"deploy": missing}}})
+        railway(env, "environment", "edit", "--json", "-m", "how it runs", given=change)
 
 
 def check_sign_in(env: Mapping[str, str]) -> None:
@@ -131,10 +166,7 @@ def first_domain(answer: Any) -> str | None:
 def address(env: Mapping[str, str]) -> str:
     """The service's public address, made the first time."""
     for arguments in (("domain", "list", "--json"), ("domain", "--json")):
-        text = railway(env, *arguments)
-        start = min((at for at in (text.find("{"), text.find("[")) if at >= 0), default=-1)
-        found = first_domain(json.loads(text[start:])) if start >= 0 else None
-        if found:
+        if found := first_domain(json_in(railway(env, *arguments))):
             return found
     raise ReleaseError("Railway gave the service no address")
 
@@ -180,6 +212,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0
             env = node_env()
             check_sign_in(env)
+            set_up(env)
             commit = git("rev-parse", "HEAD")
             origin = os.environ.get("WEB_ORIGIN") or DEFAULT_ORIGIN
             settings = ("FA_ENV=prod", f"FA_CORS_ORIGINS={origin}", f"FA_GIT_SHA={commit}")
