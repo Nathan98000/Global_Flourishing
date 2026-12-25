@@ -90,3 +90,15 @@ def test_suppression_is_per_level() -> None:
 def test_duplicate_levels_rejected() -> None:
     with pytest.raises(ValueError, match="distinct"):
         weighted_proportion(TOY, "f", TAYLOR, levels=[1, 1, 2])
+
+
+def test_nobody_answered_and_no_levels_named_is_no_rows() -> None:
+    """A question a country was never asked, whose codes run past the level
+    grid: no rows, as a mean of nobody gives — it used to raise."""
+    unasked = TOY.with_columns(
+        pl.lit(None, dtype=pl.Int64).alias("f"), pl.Series("state", ["OH"] * 5 + ["NY"] * 4)
+    )
+    assert weighted_proportion(unasked, "f", TAYLOR, policy=NO_SUPPRESSION).num_rows == 0
+    by_state = weighted_proportion(unasked, "f", TAYLOR, by=["state"], policy=NO_SUPPRESSION)
+    assert by_state.num_rows == 0
+    assert {"state", "level", "estimate", "n"} <= set(by_state.column_names)

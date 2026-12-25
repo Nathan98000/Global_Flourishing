@@ -256,11 +256,15 @@ def proportion_records(
     # arithmetic per level is the same either way.)
     slim = df.select(sorted({*groups, *design.columns, value}))
     parts: list[pl.DataFrame] = []
-    for level in level_frame["level"].to_list():
+    # Nobody answered and the catalog names no levels: one pass with no
+    # level, whose indicator is null everywhere, gives records of the right
+    # shape and no rows — as a mean of nobody does.
+    for level in level_frame["level"].to_list() or [None]:
+        at = pl.lit(level, dtype=level_frame["level"].dtype)
         indicated = slim.with_columns(
             pl.when(pl.col(value).is_null())
             .then(None)
-            .otherwise((pl.col(value) == level).cast(pl.Float64))
+            .otherwise((pl.col(value) == at).cast(pl.Float64))
             .alias("_ind")
         )
         records = mean_records(indicated, "_ind", design, groups)
@@ -276,7 +280,7 @@ def proportion_records(
             .with_columns(
                 pl.col("n").alias("n_base"),
                 pl.col("_level_n").fill_null(0).alias("n"),
-                pl.lit(level, dtype=level_frame["level"].dtype).alias("level"),
+                at.alias("level"),
             )
             .drop("_level_n")
         )
