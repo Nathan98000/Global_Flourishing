@@ -283,6 +283,16 @@ def test_a_derived_score_names_the_tails_its_end_bands_take_in() -> None:
     assert full.with_columns(expression.alias("g"))["g"].max() == 9
 
 
+@pytest.mark.parametrize("integer", [True, False])
+def test_bins_hold_however_few_people_there_are(integer: bool) -> None:
+    """Nineteen people — Germany's answers on Jewish teachings — still make
+    bins: the statistics library's own default hides a group under fifty,
+    which left the cross-tab without edges and the request an error."""
+    frame, design = score_frame([float(1 + n % 9) for n in range(19)])
+    _, groups = bin_groups(frame, PAIR_X, design, integer=integer)
+    assert 1 < len(groups) <= 10
+
+
 def test_whole_number_bins_for_a_long_count() -> None:
     """A count in whole numbers is binned by whole numbers — at most ten
     bins, none empty by construction — and an end bin that took in a tail

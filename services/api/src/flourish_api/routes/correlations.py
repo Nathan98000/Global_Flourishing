@@ -29,6 +29,7 @@ from typing import Annotated, Any
 import polars as pl
 from fastapi import APIRouter, Depends, Query
 from flourish_stats import (
+    NO_SUPPRESSION,
     Design,
     SuppressionPolicy,
     average_countries,
@@ -199,7 +200,11 @@ def bin_groups(
     complete = frame.filter(pl.col(column).is_not_null())
     if complete.is_empty():
         return pl.lit(None, dtype=pl.Int64), []
-    quantiles = weighted_quantile(complete, column, design, p=BIN_RANGE).to_pylist()
+    # The edges are drawn from everyone there, however few: the library's own
+    # default would withhold them below 50 people and leave no bins (ADR-0011).
+    quantiles = weighted_quantile(
+        complete, column, design, p=BIN_RANGE, policy=NO_SUPPRESSION
+    ).to_pylist()
     lo, hi = (float(row["estimate"]) for row in quantiles)
     observed_lo = float(complete[column].min())  # type: ignore[arg-type]
     observed_hi = float(complete[column].max())  # type: ignore[arg-type]
