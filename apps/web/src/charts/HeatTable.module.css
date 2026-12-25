@@ -201,6 +201,16 @@
   text-align: center;
 }
 
+/* The padding is the button's, once: counted in the cell too, it left the
+   label 40px less to wrap in ("Religious / or / spiritual / life"). */
+.table[data-fixed] thead th:not(.corner):has(> .sortButton) {
+  padding-inline: 0;
+}
+
+.table[data-fixed] thead th:not(.corner) > .sortButton {
+  padding-inline: var(--space-2);
+}
+
 /* Filling its box (What Matters on a wide screen, F2): the row labels
    keep their own width, the columns share the rest evenly. */
 .table[data-fill] {

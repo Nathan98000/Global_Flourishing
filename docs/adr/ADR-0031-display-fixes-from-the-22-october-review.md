@@ -82,7 +82,8 @@ app saying "sure" where it should say "unsure":
    key puts the number where each step begins under its swatch and says
    "each shade about a seventh of the cells". A shade now says where a
    cell ranks, not how far apart two cells are: the numbers in the cells
-   and their cards say that.
+   and their cards say that. (The owner had the key's words removed on 25
+   December 2026; its numbers stay, and the shading is unchanged.)
 
 ## Consequences
 

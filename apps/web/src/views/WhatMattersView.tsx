@@ -49,6 +49,7 @@ import { DEFAULT_DIR, reversed, sortAtlasRows, type SortDir } from '../sortRows'
 import { searchNavigation } from '../state/navigate'
 import {
   NO_SPLIT,
+  splitDefaultDir,
   whatMattersRequest,
   whatMattersSearchParams,
   type WhatMattersSearch,
@@ -66,6 +67,7 @@ import {
   orderMatrixRows,
   rankItems,
   rankingRows,
+  sortSplitGroups,
   splitGroupOrder,
 } from './whatMattersRows'
 import styles from './AtlasView.module.css'
@@ -176,6 +178,16 @@ export function WhatMattersView() {
     else setSearch({ sort: column === firstColumn ? undefined : column, dir: undefined })
   }
 
+  // The split's groups: in their own order until an item's label sorts
+  // them; an unknown code reads as that order too.
+  const splitSort = ranking.some((entry) => entry.name === search.gsort) ? search.gsort : undefined
+  const splitDir =
+    (splitSort === search.gsort ? search.gdir : undefined) ?? splitDefaultDir(splitSort)
+  // As the matrix: a label sorts by its column, the same one again
+  // reverses. The corner (no column) goes back to the groups' own order.
+  const sortSplit = (column?: string) =>
+    setSearch({ gsort: column, gdir: column === splitSort ? reversed(splitDir) : undefined })
+
   // An old link's anchor (#within-country) selects its view; the hash
   // goes, replacing the entry rather than adding one.
   useEffect(() => {
@@ -258,8 +270,17 @@ export function WhatMattersView() {
     [rankingQuery.results, ranking, splitCountry],
   )
   const splitGroups = useMemo(
-    () => (metaData ? splitGroupOrder(splitAll, search.by, metaData) : []),
-    [splitAll, search.by, metaData],
+    () =>
+      metaData
+        ? sortSplitGroups(
+            splitGroupOrder(splitAll, search.by, metaData),
+            splitAll,
+            search.by,
+            splitSort,
+            splitDir,
+          )
+        : [],
+    [splitAll, search.by, metaData, splitSort, splitDir],
   )
   const splitOrdered = useMemo(
     () => orderMatrixRows(splitAll, splitGroups, ranking, search.by),
@@ -519,7 +540,14 @@ export function WhatMattersView() {
             <SelectField
               label="Split by"
               value={search.by}
-              onChange={(event) => setSearch({ by: event.target.value })}
+              // A reversed age order says nothing about another split; an
+              // item's order stays.
+              onChange={(event) =>
+                setSearch({
+                  by: event.target.value,
+                  ...(splitSort === undefined ? { gsort: undefined, gdir: undefined } : {}),
+                })
+              }
             >
               <option value={NO_SPLIT}>Nothing — one ranked list</option>
               {demographics.map((column) => (
@@ -582,9 +610,9 @@ export function WhatMattersView() {
               <ChartFigure
                 title={`${countryName(splitCountry)} by ${splitLabel.toLowerCase()}`}
                 picture={false}
-                // On a phone the grid holds its "N more →" button: a group,
-                // so assistive tech reaches it (H16).
-                interactive={narrow}
+                // A labelled group, not an image: its labels are sort
+                // buttons, as the matrix's (ADR-0026).
+                interactive
                 heading
                 intro={importanceLead}
                 subtitle={importanceSubtitle}
@@ -604,10 +632,16 @@ export function WhatMattersView() {
                   items={ranking}
                   rowColumn={search.by}
                   rowOrder={splitGroups}
-                  corner={`${splitLabel} ↓ · what matters →`}
+                  corner={splitLabel}
                   served={served}
                   columnWidth={columnWidth}
                   narrowMatrix={narrow}
+                  sort={splitSort !== undefined ? { column: splitSort, dir: splitDir } : undefined}
+                  onSort={sortSplit}
+                  cornerSort={{
+                    dir: splitSort === undefined ? splitDir : undefined,
+                    onSort: () => sortSplit(),
+                  }}
                 />
               </ChartFigure>
             )
@@ -734,15 +768,12 @@ function count(n: number, one: string, many = `${one}s`): string {
 function TintLegend({
   steps,
   thinBelow,
-  sortable = false,
 }: {
   steps: Pick<NonNullable<ReturnType<typeof matrixSteps>>, 'lo' | 'hi' | 'cuts'> | undefined
   thinBelow?: number
-  /** The columns' labels sort: said at the row's right end, over them. */
-  sortable?: boolean
 }) {
   const edges = steps ? [steps.lo, ...steps.cuts, steps.hi] : []
-  const key = (
+  return (
     <span className={styles.legend}>
       <span className={styles.legendKey}>
         Lower
@@ -759,25 +790,17 @@ function TintLegend({
           </span>
         </span>
         Higher
-      </span>{' '}
-      <span className={styles.legendNote}>
-        — each shade about a seventh of the cells
-        {steps && (
-          <span className="visually-hidden">
-            , from {steps.lo.toFixed(1)} to {steps.hi.toFixed(1)}
-          </span>
-        )}
-        {thinBelow !== undefined && ` · * ${thinKey(thinBelow)}`}
       </span>
-    </span>
-  )
-  return (
-    <span className={styles.legendBar}>
-      {key}
-      {sortable && (
-        <span className={styles.legend}>
-          Select a column’s label to sort by it, again to reverse.
+      {steps && (
+        <span className="visually-hidden">
+          , from {steps.lo.toFixed(1)} to {steps.hi.toFixed(1)}
         </span>
+      )}
+      {thinBelow !== undefined && (
+        <>
+          {'\u00a0· '}
+          <span className={styles.legendThin}>* {thinKey(thinBelow)}</span>
+        </>
       )}
     </span>
   )
@@ -800,6 +823,7 @@ function ImportanceMatrix({
   narrowMatrix = false,
   sort,
   onSort,
+  cornerSort,
 }: {
   /** The grid's name: its chart's title (H16), not its key's words. */
   label: string
@@ -816,8 +840,11 @@ function ImportanceMatrix({
   narrowMatrix?: boolean
   /** The item the rows are ordered by (none: the rows' own order). */
   sort?: { column: string; dir: SortDir }
-  /** The labels are sort buttons (the By country matrix). */
-  onSort?: (column: string) => void
+  /** The labels are sort buttons. */
+  onSort: (column: string) => void
+  /** The corner's too: back to the rows' own order (the split's groups;
+   * countries have none, ADR-0029). */
+  cornerSort?: { dir: SortDir | undefined; onSort: () => void }
 }) {
   const cells = new Map<string, EstimateRow>()
   for (const row of rows)
@@ -830,13 +857,7 @@ function ImportanceMatrix({
   const tint = steps ? (value: number) => SEQUENTIAL_RAMP[steps.step(value)] as string : undefined
   return (
     <HeatTable
-      caption={
-        <TintLegend
-          steps={steps}
-          thinBelow={keyThinBelow(onScreen, served.suppression)}
-          sortable={onSort !== undefined}
-        />
-      }
+      caption={<TintLegend steps={steps} thinBelow={keyThinBelow(onScreen, served.suppression)} />}
       label={label}
       corner={corner}
       rows={rowOrder.map((value) => ({
@@ -848,6 +869,7 @@ function ImportanceMatrix({
       fill={!narrowMatrix}
       sort={sort}
       onSort={onSort}
+      cornerSort={cornerSort}
       cellAt={(row, column) => {
         const cell = cells.get(`${column.key}:${row.key}`)
         if (!cell) return undefined

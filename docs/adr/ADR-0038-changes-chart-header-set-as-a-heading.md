@@ -91,7 +91,8 @@ line on how to sort. All four of the page's headers now pass `heading`.
   2024"**, the same on the three charts of the seven. The country is in
   the title, the order in the sorted column's ▼ or on the values.
 - **How to sort is said beside the colour key**, over the columns whose
-  labels do it, not on a row of its own.
+  labels do it, not on a row of its own. (Removed the same day, at the
+  owner's request: ADR-0026, Revised.)
 - **A dot ends the first of a heading's two lines, never starts the
   second**: the space before it does not break (Change and the Atlas too).
 - From the rule above the header to the chart's box, at 1280px: 156 →

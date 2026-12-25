@@ -511,6 +511,12 @@ export interface WhatMattersSearch {
    * highest first) — never the matrix's. */
   qsort: 'estimate'
   qdir?: SortDir
+  /** The split's own order, never the matrix's: its groups by one
+   * importance item's value, its code (highest first unless `gdir`
+   * reverses it); absent (or an unknown code) = the groups' own order,
+   * ages young to old (`gdir=desc` reverses it). */
+  gsort?: string
+  gdir?: SortDir
   invalid?: string[]
   invalidRaw?: RawParams
 }
@@ -560,8 +566,16 @@ export function parseWhatMattersSearch(raw: Raw): WhatMattersSearch {
     qdir: askedByName(raw, 'qsort')
       ? undefined
       : collect.take('qdir', raw, parseEnum('asc', 'desc'), undefined),
+    gsort: collect.take('gsort', raw, parseName, undefined),
+    gdir: collect.take('gdir', raw, parseEnum('asc', 'desc'), undefined),
   }
   return collect.finish(search)
+}
+
+/** The direction the split's order reads in when none is chosen: an
+ * item's values highest first, the groups' own order from its start. */
+export function splitDefaultDir(gsort: string | undefined): SortDir {
+  return gsort === undefined ? 'asc' : DEFAULT_DIR
 }
 
 export function whatMattersSearchParams(
@@ -578,6 +592,8 @@ export function whatMattersSearchParams(
       dir: search.dir === DEFAULT_DIR ? undefined : search.dir,
       qsort: search.qsort === WHAT_MATTERS_DEFAULTS.qsort ? undefined : search.qsort,
       qdir: search.qdir === DEFAULT_DIR ? undefined : search.qdir,
+      gsort: search.gsort,
+      gdir: search.gdir === splitDefaultDir(search.gsort) ? undefined : search.gdir,
     },
     search.invalidRaw,
   )

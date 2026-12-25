@@ -113,10 +113,34 @@ export function rankItems(rows: readonly EstimateRow[]): EstimateRow[] {
   )
 }
 
-/** Country codes in the matrix's order: by one item's estimate (`sort`
- * = that item's code; the view resolves an absent or unknown one to the
- * first column), countries without an estimate for it last, ties in
- * name order. */
+/** A matrix's row values by one item's estimate (`sort` = its code),
+ * those without one last whatever the direction, ties in the order
+ * given. */
+function byItem<T extends string | number>(
+  values: readonly T[],
+  rows: readonly EstimateRow[],
+  column: string,
+  sort: string,
+  dir: SortDir,
+): T[] {
+  const estimates = new Map<unknown, number>()
+  for (const row of rows) {
+    if (row.group['outcome'] === sort && row.estimate !== null)
+      estimates.set(row.group[column], row.estimate)
+  }
+  const sign = dir === 'desc' ? 1 : -1
+  return [...values].sort((a, b) => {
+    const va = estimates.get(a)
+    const vb = estimates.get(b)
+    if (va === undefined || vb === undefined)
+      return Number(va === undefined) - Number(vb === undefined)
+    return sign * (vb - va)
+  })
+}
+
+/** Country codes in the matrix's order: by one item's estimate (the view
+ * resolves an absent or unknown `sort` to the first column), countries
+ * without an estimate for it last, ties in name order. */
 export function matrixCountryOrder(
   rows: readonly EstimateRow[],
   meta: Meta,
@@ -125,20 +149,8 @@ export function matrixCountryOrder(
 ): number[] {
   const codes = [...new Set(rows.map((row) => Number(row.group['country_code'])))]
   const name = (code: number) => groupValueLabel('country_code', code, meta)
-  const value = new Map<number, number>()
-  for (const row of rows) {
-    if (row.group['outcome'] === sort && row.estimate !== null)
-      value.set(Number(row.group['country_code']), row.estimate)
-  }
-  const sign = dir === 'desc' ? 1 : -1
-  return codes.sort((a, b) => {
-    const va = value.get(a)
-    const vb = value.get(b)
-    if (va === undefined && vb === undefined) return name(a).localeCompare(name(b))
-    if (va === undefined) return 1
-    if (vb === undefined) return -1
-    return sign * (vb - va) || name(a).localeCompare(name(b))
-  })
+  codes.sort((a, b) => name(a).localeCompare(name(b)))
+  return byItem(codes, rows, 'country_code', sort, dir)
 }
 
 /** The rows in matrix order (row, then item), for the CSV: rows
@@ -185,6 +197,20 @@ export function splitGroupOrder(
   return (meta.breakdown_labels[column]?.levels ?? [])
     .map((level) => level.value)
     .filter((value) => present.has(value))
+}
+
+/** The split's groups in the order asked for: by one item's estimate,
+ * groups without one last and ties in the groups' own order; with no
+ * item, that own order (splitGroupOrder's) or its reverse. */
+export function sortSplitGroups(
+  groups: readonly (string | number)[],
+  rows: readonly EstimateRow[],
+  column: string,
+  item: string | undefined,
+  dir: SortDir,
+): (string | number)[] {
+  if (item !== undefined) return byItem(groups, rows, column, item, dir)
+  return dir === 'desc' ? [...groups].reverse() : [...groups]
 }
 
 /** The matrix's seven shades in equal-count steps (ADR-0031): each cell

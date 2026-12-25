@@ -339,6 +339,15 @@ describe('what-matters search (Phase 5)', () => {
     )
     expect(parseWhatMattersSearch({ qsort: 'gap' }).invalid).toEqual(['qsort'])
     expect(parseWhatMattersSearch({ qdir: 'up' }).invalid).toEqual(['qdir'])
+    // The split's order: an item's highest first, the groups' own from
+    // its start; only the other way round reaches the URL.
+    const split = (raw: Record<string, unknown>) =>
+      stringifySearch(whatMattersSearchParams(parseWhatMattersSearch({ view: 'within', ...raw })))
+    expect(split({ gsort: 'MONEY', gdir: 'desc' })).toBe('?view=within&gsort=MONEY')
+    expect(split({ gsort: 'MONEY', gdir: 'asc' })).toBe('?view=within&gsort=MONEY&gdir=asc')
+    expect(split({ gdir: 'asc' })).toBe('?view=within')
+    expect(split({ gdir: 'desc' })).toBe('?view=within&gdir=desc')
+    expect(parseWhatMattersSearch({ gdir: 'up' }).invalid).toEqual(['gdir'])
     expect(parseWhatMattersSearch({ country: 'US' }).invalid).toEqual(['country'])
     expect(parseWhatMattersSearch({ country: '0' }).invalid).toEqual(['country'])
     expect(whatMattersRequest('MONEY', happyVariable, 'age_band')).toEqual({

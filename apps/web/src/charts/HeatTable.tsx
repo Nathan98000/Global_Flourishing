@@ -134,8 +134,8 @@ export function columnsPastEdge(rights: readonly number[], edge: number): number
  * it; without, columns fit their labels on one line. A `sort` column
  * wears ▼ or ▲ and aria-sort, and a new sort brings it into view; with
  * `onSort`, every column label is a button that asks for that sort
- * (What Matters, ADR-0026) — the corner never is: rows are ordered by
- * value, never by name (ADR-0029). A
+ * (What Matters, ADR-0026) — the corner only with `cornerSort`, where the
+ * rows have an order of their own (age bands), never by name (ADR-0029). A
  * `highlight` column (the chosen country, pinned first) wears a marked
  * header and an outline. `wide`: from 1200px the matrix leaves the text
  * column — centred on it, up to 1216px — and its column headers stand
@@ -154,6 +154,7 @@ export function HeatTable({
   fill = false,
   sort,
   onSort,
+  cornerSort,
   highlight,
   wide = false,
   rowsWrap = false,
@@ -178,6 +179,9 @@ export function HeatTable({
   sort?: { column: string; dir: SortDir }
   /** The column labels are sort buttons: each asks for its column. */
   onSort?: (column: string) => void
+  /** The corner label is a sort button too: it asks for the rows' own
+   * order, and wears `dir` while that order is on. */
+  cornerSort?: { dir: SortDir | undefined; onSort: () => void }
   /** The key of a column to mark: a highlighted header, an outline. */
   highlight?: string
   /** From 1200px: out of the text column, up to 1216px, upright headers. */
@@ -318,8 +322,19 @@ export function HeatTable({
             <thead>
               <tr>
                 {corner ? (
-                  <th scope="col" className={styles.corner}>
-                    <span className={styles.axis}>{corner}</span>
+                  <th scope="col" className={styles.corner} aria-sort={ariaSort(cornerSort?.dir)}>
+                    {cornerSort ? (
+                      <button
+                        type="button"
+                        className={`${styles.sortButton} ${styles.axis}`}
+                        onClick={cornerSort.onSort}
+                      >
+                        {corner}
+                        <SortArrow dir={cornerSort.dir} />
+                      </button>
+                    ) : (
+                      <span className={styles.axis}>{corner}</span>
+                    )}
                   </th>
                 ) : (
                   <td className={`${styles.corner} ${styles.cornerBlank}`} aria-hidden="true" />

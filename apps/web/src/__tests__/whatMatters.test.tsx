@@ -23,6 +23,7 @@ import {
   narrowestWrap,
   orderMatrixRows,
   rankingRows,
+  sortSplitGroups,
   splitGroupOrder,
 } from '../views/whatMattersRows'
 
@@ -266,6 +267,21 @@ describe('the midyear family from the catalog', () => {
     ])
   })
 
+  test('the split’s groups sorted: by an item, or their own order either way', () => {
+    const rows = [
+      testRow({ group: { outcome: 'MONEY', gender: 1 }, estimate: 6 }),
+      testRow({ group: { outcome: 'MONEY', gender: 2 }, estimate: 8 }),
+      testRow({ group: { outcome: 'MONEY', gender: 3 }, estimate: null }),
+      testRow({ group: { outcome: 'GOOD_RELATION', gender: 1 }, estimate: 9 }),
+    ]
+    const groups = [1, 2, 3]
+    expect(sortSplitGroups(groups, rows, 'gender', 'MONEY', 'desc')).toEqual([2, 1, 3])
+    expect(sortSplitGroups(groups, rows, 'gender', 'MONEY', 'asc')).toEqual([1, 2, 3])
+    expect(sortSplitGroups(groups, rows, 'gender', undefined, 'asc')).toEqual([1, 2, 3])
+    expect(sortSplitGroups(groups, rows, 'gender', undefined, 'desc')).toEqual([3, 2, 1])
+    expect(groups).toEqual([1, 2, 3])
+  })
+
   test('within a country: its groups in the served order, only those with rows; the US by default', () => {
     const rows = [
       testRow({ group: { outcome: 'MONEY', gender: 2 }, estimate: null }),
@@ -500,12 +516,14 @@ describe('What Matters view', () => {
     expect(style(2)).toContain('color: var(--seq-100-ink)')
     // A legend replaces the caption: the seven ramp tokens, lower to
     // higher (the tokens themselves), the number where each step begins
-    // under it, and what a shade holds — one key (ADR-0031).
+    // under it — and nothing more: no note on what a shade holds, no
+    // line on how to sort (owner, 25 Dec 2026).
     const legend = within(ranking)
       .getByText(/^Lower/)
       .closest('span')?.parentElement as HTMLElement
     expect(legend.textContent).toMatch(/^Lower.*6\.0.*8\.0.*Higher/)
-    expect(legend.textContent).toContain('each shade about a seventh of the cells')
+    expect(legend.textContent).toMatch(/Higher, from 6\.0 to 8\.0$/)
+    expect(within(ranking).queryByText(/each shade|to sort by it/)).toBeNull()
     expect(within(ranking).queryByText(/each column shaded on its own range/)).toBeNull()
     expect(
       [...legend.querySelectorAll('span[style]')].map((swatch) => swatch.getAttribute('style')),
@@ -546,7 +564,6 @@ describe('What Matters view', () => {
         .getAllByRole('rowheader')
         .map((th) => th.textContent),
     ).toEqual(['United States', 'Testland'])
-    expect(screen.getByText(/Select a column’s label to sort by it/)).toBeInTheDocument()
     // One switcher under the lede picks the view; the section headings
     // and the "On this page" anchors are gone.
     const views = screen.getByRole('group', { name: 'View' })
@@ -646,8 +663,7 @@ describe('What Matters view', () => {
     )
     expect(labels).toEqual(['Good relationships', 'Money'])
     expect(screen.getByText('United States: what matters most')).toBeInTheDocument()
-    // The same two lines under it, and the key beside them. Nothing to
-    // sort here, so nothing says how.
+    // The same two lines under it, and the key beside them.
     const figure = screen.getByRole('figure')
     expect(within(figure).getByText('Two things, each rated from 0 to 10.')).toBeInTheDocument()
     expect(
@@ -656,7 +672,6 @@ describe('What Matters view', () => {
     expect(
       within(figure.querySelector('[data-beside]') as HTMLElement).getByText('mean'),
     ).toBeInTheDocument()
-    expect(screen.queryByText(/to sort by it/)).toBeNull()
     expect((screen.getByLabelText(/^Split by/) as HTMLSelectElement).value).toBe('none')
     // The by-country files answer it; no split is fetched.
     expect(calls.filter((url) => url.includes('/MY/mean_by-country_code.json')).length).toBe(2)
@@ -822,7 +837,8 @@ describe('What Matters view', () => {
   test('Within a country: the United States by default, its age bands as the matrix’s rows', async () => {
     mockFetch(tier)
     const router = await renderAt('/what-matters?view=within')
-    const split = await screen.findByRole('img', {
+    // A group, not an image: its labels are sort buttons.
+    const split = await screen.findByRole('group', {
       name: /United States: how important people rate 2 items, as a matrix: a row per age band, a column per item/,
     })
     expect(screen.getByText('United States by age band')).toBeInTheDocument()
@@ -834,7 +850,7 @@ describe('What Matters view', () => {
       within(matrix)
         .getAllByRole('columnheader')
         .map((th) => th.textContent),
-    ).toEqual(['Age band ↓ · what matters →', 'Money', 'Good relationships'])
+    ).toEqual(['Age band\u00a0▲', 'Money', 'Good relationships'])
     expect(
       within(matrix)
         .getAllByRole('rowheader')
@@ -848,7 +864,7 @@ describe('What Matters view', () => {
     expect(cells[1]?.getAttribute('style')).toContain('var(--seq-200)')
     expect(cells[2]?.getAttribute('style')).toContain('var(--seq-600)')
     expect(within(split).queryByText(/each column shaded on its own range/)).toBeNull()
-    within(split).getByText(/each shade about a seventh of the cells/)
+    expect(within(split).queryByText(/each shade|to sort by it/)).toBeNull()
     // The country select starts on the United States: no "Choose a
     // country…" option, no hint; one figure on screen.
     const country = screen.getByLabelText(/^Country/) as HTMLSelectElement
@@ -902,7 +918,7 @@ describe('What Matters view', () => {
   test('Within a country: a group with no rows is omitted; one with no estimate stays', async () => {
     mockFetch(tier)
     await renderAt('/what-matters?view=within&by=gender')
-    const us = await screen.findByRole('img', { name: /United States: .* a row per gender/ })
+    const us = await screen.findByRole('group', { name: /United States: .* a row per gender/ })
     expect(
       within(us)
         .getAllByRole('rowheader')
@@ -915,12 +931,98 @@ describe('What Matters view', () => {
     ).toEqual(['7.00', '7.00', '—', '—'])
     cleanup()
     await renderAt('/what-matters?view=within&by=gender&country=1')
-    const testland = await screen.findByRole('img', { name: /Testland: .* a row per gender/ })
+    const testland = await screen.findByRole('group', { name: /Testland: .* a row per gender/ })
     expect(
       within(testland)
         .getAllByRole('rowheader')
         .map((th) => th.textContent),
     ).toEqual(['Male'])
+  })
+
+  test('within a country: an item’s label sorts the groups, the demographic’s goes back to their own order (ADR-0026)', async () => {
+    // By age, Money falls and Good relationships rises; 40–49 gave no
+    // answer on Money.
+    const bands = ['18-24', '25-29', '30-39', '40-49']
+    const split = (outcome: string, values: (number | null)[]) =>
+      testResponse(
+        values.map((estimate, index) =>
+          testRow({ group: { country_code: 22, age_band: bands[index] as string }, estimate }),
+        ),
+        { outcome, waves: ['MY'], by: ['country_code', 'age_band'] },
+      )
+    const meta = {
+      ...testMeta,
+      breakdown_labels: {
+        ...testMeta.breakdown_labels,
+        age_band: {
+          display_name: 'Age band',
+          levels: bands.map((value) => ({ value, label: value.replace('-', '–') })),
+        },
+      },
+    }
+    mockFetch({
+      ...tier,
+      '/data/meta.json': meta,
+      '/data/v1/MONEY/MY/mean_by-country_code-age_band.json': split('MONEY', [6, 8, 7, null]),
+      '/data/v1/GOOD_RELATION/MY/mean_by-country_code-age_band.json': split(
+        'GOOD_RELATION',
+        [5, 5, 9, 7],
+      ),
+    })
+    const router = await renderAt('/what-matters?view=within')
+    const chart = await screen.findByRole('group', { name: /a row per age band/ })
+    const bandsShown = () =>
+      within(chart)
+        .getAllByRole('rowheader')
+        .map((th) => th.textContent)
+    const sorted = () =>
+      within(chart)
+        .getAllByRole('columnheader')
+        .filter((th) => th.hasAttribute('aria-sort'))
+        .map((th) => [th.textContent, th.getAttribute('aria-sort')])
+    const click = (name: RegExp) => fireEvent.click(within(chart).getByRole('button', { name }))
+    const href = async (query: string) =>
+      waitFor(() => expect(router.state.location.href).toBe(`/what-matters?view=within${query}`))
+    // It opens in the bands' own order, the corner saying so.
+    expect(bandsShown()).toEqual(['18–24', '25–29', '30–39', '40–49'])
+    expect(sorted()).toEqual([['Age band\u00a0▲', 'ascending']])
+    // An item's label: highest first; a band without an estimate is last
+    // either way. Again: lowest first.
+    click(/^Money/)
+    await href('&gsort=MONEY')
+    expect(bandsShown()).toEqual(['25–29', '30–39', '18–24', '40–49'])
+    expect(sorted()).toEqual([['Money\u00a0▼', 'descending']])
+    click(/^Money/)
+    await href('&gsort=MONEY&gdir=asc')
+    expect(bandsShown()).toEqual(['18–24', '30–39', '25–29', '40–49'])
+    // Another item starts highest first; ties keep the bands' order.
+    click(/^Good relationships/)
+    await href('&gsort=GOOD_RELATION')
+    expect(bandsShown()).toEqual(['30–39', '40–49', '18–24', '25–29'])
+    // The corner: back to young to old, then old to young.
+    click(/^Age band/)
+    await href('')
+    expect(bandsShown()).toEqual(['18–24', '25–29', '30–39', '40–49'])
+    click(/^Age band/)
+    await href('&gdir=desc')
+    expect(bandsShown()).toEqual(['40–49', '30–39', '25–29', '18–24'])
+    expect(sorted()).toEqual([['Age band\u00a0▼', 'descending']])
+    // Another split starts in its own order; the reversal was the ages'.
+    fireEvent.change(screen.getByLabelText(/^Split by/), { target: { value: 'gender' } })
+    await href('&by=gender')
+  })
+
+  test('the split’s order is its own: the matrix’s sort leaves it alone, and an unknown item reads as the groups’ order', async () => {
+    mockFetch(tier)
+    await renderAt('/what-matters?view=within&sort=MONEY&dir=asc&gsort=NOT_AN_ITEM&gdir=desc')
+    const chart = await screen.findByRole('group', { name: /a row per age band/ })
+    expect(within(chart).getByRole('columnheader', { name: /^Age band/ })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    )
+    expect(within(chart).getByRole('columnheader', { name: /^Money/ })).not.toHaveAttribute(
+      'aria-sort',
+    )
   })
 
   test('the level control re-renders the item', async () => {

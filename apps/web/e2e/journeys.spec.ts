@@ -556,17 +556,37 @@ test('8 — What Matters with a combined-midyear country: one view at a time —
   // the bare link's own default.
   await page.getByLabel('Split by').selectOption('age_band')
   await expect(page).toHaveURL(/\/what-matters\?view=within$/)
-  const split = page.getByRole('img', {
+  const split = page.getByRole('group', {
     name: /United States: how important people rate 1 item, as a matrix: a row per age band/,
   })
   await expect(split).toBeVisible()
   await expect(split.getByRole('rowheader').first()).toBeVisible()
+  // Its labels sort it too: an item's by value, again to reverse; the
+  // demographic's back to its own order, young to old.
+  const bands = split.getByRole('rowheader')
+  const byAge = await bands.allTextContents()
+  const itemHead = split.locator('thead th').nth(1)
+  const values = async () => (await split.getByRole('cell').allTextContents()).map(parseFloat)
+  await itemHead.getByRole('button').click()
+  await expect(page).toHaveURL(/view=within&gsort=\w+$/)
+  await expect(itemHead).toHaveAttribute('aria-sort', 'descending')
+  expect(await values()).toEqual((await values()).sort((a, b) => b - a))
+  await itemHead.getByRole('button').click()
+  await expect(page).toHaveURL(/&gdir=asc$/)
+  expect(await values()).toEqual((await values()).sort((a, b) => a - b))
+  await split.getByRole('button', { name: /^Age band/ }).click()
+  await expect(page).toHaveURL(/\/what-matters\?view=within$/)
+  await expect(bands).toHaveText(byAge)
+  // A label's button fills its cell: one padding, not the cell's too.
+  const cellBox = await itemHead.boundingBox()
+  const buttonBox = await itemHead.getByRole('button').boundingBox()
+  expect(Math.abs((cellBox?.width ?? 0) - (buttonBox?.width ?? 99))).toBeLessThan(1)
   await expect(caption(page).getByText('United States by age band', { exact: true })).toBeVisible()
   await expect(page.locator('figure')).toHaveCount(1)
   // The URL is the state: the split column round-trips.
   await page.getByLabel('Split by').selectOption('gender')
   await expect(page).toHaveURL(/view=within&by=gender$/)
-  await expect(page.getByRole('img', { name: /a row per gender/ })).toBeVisible()
+  await expect(page.getByRole('group', { name: /a row per gender/ })).toBeVisible()
 
   // Other questions: one question's bar chart, alone on screen — the
   // synthetic family's one chartable item, Daily social media time.
