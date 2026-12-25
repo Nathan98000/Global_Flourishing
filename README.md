@@ -22,8 +22,9 @@ correlation table of your own, and what goes with one question — in one
 country on a fixed −1 to 1 axis, or in every country; weighted estimates,
 a construct counted once, an asterisk where few people are behind a
 number — ADR-0019; the engine's adjusted models are off the site,
-ADR-0018), **US States** (a state choropleth on the
-state-calibrated weights beside the national figure), Segments (small
+ADR-0018), **US States** (each state in 2024, as a chart or a
+map, on the state-calibrated weights beside the national figure —
+ADR-0040), Segments (small
 multiples by country × demographic), a searchable Codebook with exact
 question wording (reached from Methods), and a Methods page rendered from
 [docs/METHODS.md](docs/METHODS.md) with diagrams. The URL is the state —

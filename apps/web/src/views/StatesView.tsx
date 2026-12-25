@@ -1,11 +1,11 @@
-// US States (Phase 5): state-by-state estimates on the state-calibrated
-// weights (/v1/states), as a choropleth or a ranked chart, beside the
-// US overall figure from the national cross-section the Atlas shows —
-// the state-vs-national comparison. States are labelled by the
-// server's own codes, every state its own (ADR-0028); the 157 US
-// respondents without a state are simply absent.
+// US States (Phase 5): state-by-state estimates from 2024 — the one year
+// the page shows (ADR-0040) — on the state-calibrated weights
+// (/v1/states), as a choropleth or a ranked chart, read against the US
+// overall figure on the same weights, in a strip over the chart. States
+// are labelled by the server's own codes, every state its own
+// (ADR-0028); the 157 US respondents without a state are simply absent.
 
-import { getRouteApi } from '@tanstack/react-router'
+import { Link, getRouteApi } from '@tanstack/react-router'
 import { Suspense, lazy, useMemo, useRef, useState } from 'react'
 import { NetworkError } from '../api/errors'
 import { useEstimates } from '../api/estimates'
@@ -19,7 +19,7 @@ import { SortHead } from '../charts/SortHead'
 import { holdPointerTips } from '../charts/pointerHold'
 import { RankedBar, type Reference } from '../charts/RankedBar'
 import { CSV_SENTENCE } from '../charts/summary'
-import { outcomeColor, people, plotValue } from '../charts/theme'
+import { outcomeColor, plotValue, sizeLine } from '../charts/theme'
 import { EmptyState } from '../components/EmptyState'
 import { ErrorState } from '../components/ErrorState'
 import { PagePlaceholder } from '../components/PagePlaceholder'
@@ -29,6 +29,7 @@ import { OfflineLine } from '../components/StillWorks'
 import { Skeleton } from '../components/Skeleton'
 import { Stat as StatLine } from '../components/Stat'
 import { WordingPanel } from '../components/WordingPanel'
+import { Disclosure } from '../components/controls/Disclosure'
 import { OptionsSheet } from '../components/controls/OptionsSheet'
 import { QuestionPicker } from '../components/controls/QuestionPicker'
 import { RadioRow, type RadioOption } from '../components/controls/RadioRow'
@@ -38,17 +39,25 @@ import { ciLabel, formatCI, formatEstimate } from '../format'
 import { groupValueLabel, highestLevel, outcomeLevels, scaleSubtitle } from '../labels'
 import { DEFAULT_DIR, reversed } from '../sortRows'
 import { searchNavigation } from '../state/navigate'
-import { useNearestAskedYear, withMovedYear } from '../state/nearestYear'
-import { statesRequest, statesSearchParams, type StatesSearch } from '../state/search'
+import { NO_MATCH_NOTE, OTHER_YEAR, YEAR, askedThisYear, otherYearAsked } from '../state/oneYear'
+import { SHOWN_WAVE, statesRequest, statesSearchParams, type StatesSearch } from '../state/search'
 import { NARROW_VIEWPORT, useMediaQuery } from '../useMediaQuery'
-import { WAVE_CHIPS, WAVE_TITLES, yearNote, yearReason } from '../waves'
+import { WAVE_NAMES } from '../waves'
 import { US_COUNTRY_CODE, sortStateRows } from './stateRows'
 import styles from './AtlasView.module.css'
-import { countOf, keyCiLevel, keyThinBelow, orderPhrase, stateLine, updatedLine } from './viewState'
+import {
+  countOf,
+  keyCiLevel,
+  keyThinBelow,
+  noAnswersLine,
+  orderPhrase,
+  stateLine,
+  updatedLine,
+} from './viewState'
 
 const StatesMapPanel = lazy(() => import('./StatesMapPanel'))
 
-/** The one US figure's name, on the chart's line and above it (F14). */
+/** The US figure's name, on the chart's line and in the strip over it (F14). */
 const US_OVERALL = 'United States overall'
 
 const route = getRouteApi('/states')
@@ -109,28 +118,22 @@ export function StatesView() {
     void navigate(searchNavigation(statesSearchParams({ ...search, ...patch })))
   }
 
-  // A link's year the question wasn't asked in opens the nearest one it
-  // was, with the link notice (H14) — no request for the year it lacks.
-  const yearMove = useNearestAskedYear(
-    search.wave,
-    chartable ? variable.waves_available : undefined,
-    (wave) =>
-      void navigate(searchNavigation(statesSearchParams({ ...search, wave }), { replace: true })),
-  )
-  const yearAsked = chartable && variable.waves_available.includes(search.wave)
+  // A link's question not asked in 2024 has nothing to show here: the
+  // page says so — no request for a year it lacks.
+  const yearAsked = chartable && askedThisYear(variable)
   const request = yearAsked ? statesRequest(search, variable) : null
   const states = useStates(request)
   const response = states.data
   // The US overall figure the states are read against: the whole US on
   // the same state weight (the server resolves it from the weight
   // table for the state scope) — so the reference and the rows share a
-  // weight. The national-weight figure (the Atlas's, from the static
-  // tier) goes in the footnote.
+  // weight. The Atlas's own US figure, on the national weight, waits in
+  // the note beside it.
   const overall = useEstimates(
     yearAsked
       ? {
           outcome: search.outcome,
-          wave: search.wave,
+          wave: SHOWN_WAVE,
           stat,
           by: [],
           scope: 'us_state',
@@ -138,7 +141,7 @@ export function StatesView() {
       : null,
   )
   const national = useEstimates(
-    yearAsked ? { outcome: search.outcome, wave: search.wave, stat, by: ['country_code'] } : null,
+    yearAsked ? { outcome: search.outcome, wave: SHOWN_WAVE, stat, by: ['country_code'] } : null,
   )
   const pickLevel = (rows: readonly EstimateRow[]) => {
     const level = isCategorical ? (activeLevel ?? highestLevel([...rows])) : undefined
@@ -191,16 +194,9 @@ export function StatesView() {
   }
 
   const handlePick = ({ outcome }: { outcome: string }) => {
-    const target = variables.data.byName[outcome]
-    const wave =
-      target && !target.waves_available.includes(search.wave)
-        ? (target.waves_available[0] as StatesSearch['wave'] | undefined)
-        : search.wave
-    const nextWave = wave ?? search.wave
     setSearch({
       outcome,
       topic: undefined,
-      wave: nextWave,
       stat: undefined,
       level: undefined,
       invalid: undefined,
@@ -208,14 +204,13 @@ export function StatesView() {
     })
   }
 
-  const waveOptions: RadioOption<StatesSearch['wave']>[] = served.waves.map((wave) => ({
-    value: wave as StatesSearch['wave'],
-    label: WAVE_CHIPS[wave] ?? wave,
-    disabled: variable ? !variable.waves_available.includes(wave) : false,
-  }))
-  // Why a year is unavailable, or what Midyear is: under the whole bar.
-  const yearNoteText = yearNote(waveOptions)
-  const yearReasonText = yearReason(waveOptions)
+  // The questions the page can show: those asked in 2024 — and a link's
+  // own, so the button names it.
+  const questions = variables.data.list.filter(
+    (candidate) => askedThisYear(candidate) || candidate.name === search.outcome,
+  )
+  // The year a question the page can't show was asked, for Segments.
+  const otherYear = variable?.waves_available[0]
   const statOptions: RadioOption<string>[] | null =
     variable && (variable.scale_type === 'scale_0_10' || variable.scale_type === 'count')
       ? [
@@ -224,42 +219,48 @@ export function StatesView() {
         ]
       : null
 
+  const askedOtherYear = otherYearAsked(search)
   const title = variable?.display_name ?? search.outcome
-  const waveTitle = WAVE_TITLES[search.wave] ?? search.wave
   // What a download is called, in words (ADR-0016).
   const exportName: ExportName = {
     measure: title,
     view: 'By state',
-    waves: WAVE_CHIPS[search.wave] ?? search.wave,
+    waves: YEAR,
   }
   const subtitleBase =
     stat === 'proportion'
       ? levelLabel
         ? `share answering “${levelLabel}”`
-        : undefined
+        : // A screening flag has no answers to name: its share is of people.
+          detail && levels.length === 0
+          ? 'share of people'
+          : undefined
       : variable
         ? scaleSubtitle(variable, stat, detail)
         : undefined
-  // The state, in the controls' words (ADR-0029).
-  const subtitle = stateLine(subtitleBase, waveTitle, search.view === 'bars' && orderPhrase(dir))
-  // On a phone the summary line says the order (G3).
-  const narrowSubtitle = stateLine(subtitleBase, waveTitle)
+  // The whole state, in the controls' words (ADR-0029): the picture's
+  // subtitle, and what is announced when it changes. On the page, only
+  // what is drawn (ADR-0038): the value's label says the order.
+  const fullSubtitle = stateLine(subtitleBase, YEAR, search.view === 'bars' && orderPhrase(dir))
+  const subtitle = stateLine(subtitleBase, YEAR)
   // One US figure (F14): the whole US on the states' own weight, the
   // line the states are read against.
   const reference: Reference | undefined =
     overallRow && overallRow.estimate !== null
       ? { value: plotValue(overallRow) as number, label: US_OVERALL }
       : undefined
-  // The national-weight figure — the Atlas's — waits in a fold, its CI
-  // and n intact.
-  const nationalNote =
+  // The Atlas's US figure, on the national weight, reads a little
+  // differently: the strip says why, where the two differ as shown — its
+  // CI and n intact.
+  const atlasFigure =
     nationalRow && nationalRow.estimate !== null
-      ? `On the national weight — the Atlas's, made for the country as a whole — the United States overall is ${formatEstimate(nationalRow.estimate, nationalRow.stat)}${
-          nationalRow.ci_lo !== null && nationalRow.ci_hi !== null
-            ? ` (${ciLabel(nationalRow.ci_level)}: ${formatCI(nationalRow)})`
-            : ''
-        }, based on ${people(nationalRow.n)}.`
+      ? formatEstimate(nationalRow.estimate, nationalRow.stat)
       : undefined
+  const atlasDiffers =
+    nationalRow !== undefined &&
+    atlasFigure !== undefined &&
+    overallRow !== undefined &&
+    atlasFigure !== formatEstimate(overallRow.estimate, overallRow.stat)
   // The states this chart has, by the server's names (a list to pick
   // from, A–Z — not a sort).
   const stateOptions = [...new Set(displayRows.map((row) => String(row.group['state'] ?? '')))]
@@ -274,6 +275,28 @@ export function StatesView() {
     const bottom = sorted[sorted.length - 1] as EstimateRow
     return `Highest: ${stateName(String(top.group['state']))} ${formatEstimate(top.estimate, top.stat)}; lowest: ${stateName(String(bottom.group['state']))} ${formatEstimate(bottom.estimate, bottom.stat)}.`
   })()
+
+  // Find a state (F1): picked out on the map and the chart, its card
+  // held open — view state, not data, so not in the URL. In the question
+  // bar, where the other pages choose countries (ADR-0040); on a phone,
+  // in the options sheet.
+  const findState = (
+    <label className={styles.field}>
+      <span className={styles.fieldLabel}>Find a state</span>
+      <select
+        value={found ?? ''}
+        disabled={stateOptions.length === 0}
+        onChange={(event) => find(event.target.value || undefined)}
+      >
+        <option value="">Choose a state</option>
+        {stateOptions.map((state) => (
+          <option key={state.code} value={state.code}>
+            {state.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
 
   // How the chart is drawn: in its header's toolbar (`inline`), or in
   // the phone's options sheet (ADR-0029).
@@ -314,19 +337,7 @@ export function StatesView() {
           onChange={(value) => setSearch({ level: Number(value) })}
         />
       )}
-      {/* Find a state (F1): picked out on the map and the chart, its card
-          held open — view state, not data, so not in the URL. */}
-      <label className={inline ? styles.inlineField : styles.field}>
-        <span className={styles.fieldLabel}>Find a state</span>
-        <select value={found ?? ''} onChange={(event) => find(event.target.value || undefined)}>
-          <option value="">Choose a state</option>
-          {stateOptions.map((state) => (
-            <option key={state.code} value={state.code}>
-              {state.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      {!inline && findState}
     </>
   )
 
@@ -343,17 +354,18 @@ export function StatesView() {
       <p className={styles.deck}>
         {/* What you can see, then what it means for reading it (F18). */}
         <span className={styles.deckLong}>
-          How each US state compares with the country as a whole. Smaller states rest on fewer
-          people, so their intervals are wider.
+          How each US state compared with the country as a whole in {YEAR}. Smaller states rest on
+          fewer people, so their intervals are wider.
         </span>
         <span className={styles.deckShort}>
-          How each US state compares with the country as a whole.
+          How each US state compared with the country as a whole in {YEAR}.
         </span>
       </p>
       <InvalidParamsNotice
-        invalid={withMovedYear(search.invalid, yearMove.moved)}
+        // With no answers this year, the page's own words say it.
+        invalid={askedOtherYear && chartable && !yearAsked ? undefined : search.invalid}
+        message={askedOtherYear ? OTHER_YEAR : undefined}
         onDismiss={() => {
-          yearMove.dismiss()
           void navigate(
             searchNavigation(
               statesSearchParams({ ...search, invalid: undefined, invalidRaw: undefined }),
@@ -362,29 +374,24 @@ export function StatesView() {
           )
         }}
       />
-      {/* The question bar (ADR-0029): what, then when (one country). */}
+      {/* The question bar (ADR-0029): what, then where. */}
       <div className={styles.questionBar} data-bar="question">
         <QuestionPicker
           variant="field"
           label="Question"
-          variables={variables.data.list}
-          wave={search.wave}
+          variables={questions}
+          wave={SHOWN_WAVE}
+          unavailable={(candidate) =>
+            askedThisYear(candidate) ? undefined : `Not asked in ${YEAR}`
+          }
+          noMatchNote={NO_MATCH_NOTE}
           value={search.outcome}
           topic={search.topic}
           onPick={(outcome) => handlePick({ outcome })}
         />
-        <RadioRow
-          legend="Year"
-          name="wave"
-          options={waveOptions}
-          note={yearReasonText}
-          noteBeside
-          value={search.wave}
-          onChange={(wave) => setSearch({ wave })}
-        />
-        {yearNoteText && <p className={styles.barNote}>{yearNoteText}</p>}
+        {!narrow && yearAsked && findState}
       </div>
-      {narrow && chartable && (
+      {narrow && yearAsked && (
         <OptionsSheet summary={phoneSummary} onClosed={sheetClosed}>
           {chartControls(false)}
         </OptionsSheet>
@@ -397,6 +404,22 @@ export function StatesView() {
               ? `The link asked for “${search.outcome}”, which isn't in this release's codebook — `
               : `“${search.outcome}” can't be charted (its codebook entry says why) — `}
             pick a topic and measure above, or search all the measures.
+          </p>
+        </EmptyState>
+      ) : !yearAsked ? (
+        <EmptyState title={`No ${YEAR} answers for “${title}”`}>
+          <p>
+            This page shows {YEAR} answers only.{' '}
+            {otherYear === undefined ? (
+              'Choose another question above.'
+            ) : (
+              <>
+                <Link to="/segments" search={{ outcome: search.outcome, wave: otherYear } as never}>
+                  See its answers from {WAVE_NAMES[otherYear] ?? otherYear}, by country, on Segments
+                </Link>
+                , or choose another question above.
+              </>
+            )}
           </p>
         </EmptyState>
       ) : states.isPending ? (
@@ -414,41 +437,59 @@ export function StatesView() {
             <ErrorState apiReachable={boot.apiReachable} error={states.error} />
           </>
         )
+      ) : response && response.rows.length === 0 ? (
+        // Asked elsewhere that year, not here (a Buddhist sect).
+        <EmptyState title={noAnswersLine(['The United States'])}>
+          <p>Choose another question above.</p>
+        </EmptyState>
       ) : response && variable ? (
         <>
           <p role="status" className="visually-hidden">
-            {updatedLine(title, subtitle, countOf(displayRows.length, 'states'))}
+            {updatedLine(title, fullSubtitle, countOf(displayRows.length, 'states'))}
           </p>
           <ChartFigure
             title={title}
             subtitle={subtitle}
-            narrowSubtitle={narrowSubtitle}
-            ariaLabel={`${title} by US state (${subtitle}). ${extremes}${search.view === 'map' ? ` ${CSV_SENTENCE}` : ''}`}
-            intro={
-              <>
-                {detail && (
-                  <div className={styles.wording}>
-                    <WordingPanel detail={detail} />
-                  </div>
-                )}
-                {overallRow && (
-                  <p className={styles.national}>
-                    {US_OVERALL}: <StatLine row={overallRow} />
-                  </p>
-                )}
-                {nationalNote && (
-                  <details className={styles.fold}>
-                    <summary>Why two US figures?</summary>
-                    <p>
-                      The states are estimated on weights made for each state, so the United States
-                      overall above is on the same weights — the figure to read them against.{' '}
-                      {nationalNote}
-                    </p>
-                  </details>
-                )}
-              </>
-            }
+            pictureSubtitle={fullSubtitle}
+            heading
+            ariaLabel={`${title} by US state (${fullSubtitle}). ${extremes}${search.view === 'map' ? ` ${CSV_SENTENCE}` : ''}`}
+            intro={detail && <WordingPanel detail={detail} lead />}
             toolbar={narrow ? undefined : chartControls(true)}
+            // The figure the states are read against. Its place is held
+            // while it loads, so the chart doesn't move down for it.
+            benchmark={
+              (overall.isPending || overallRow) && (
+                <div
+                  className={styles.benchmark}
+                  data-benchmark=""
+                  data-pending={
+                    overall.isPending || national.isPending
+                      ? stat === 'proportion'
+                        ? 'share'
+                        : 'score'
+                      : undefined
+                  }
+                >
+                  <p className={styles.benchmarkFigure}>
+                    <span className={styles.benchmarkName}>{US_OVERALL}</span>{' '}
+                    {overallRow && <StatLine row={overallRow} />}
+                  </p>
+                  {atlasDiffers && (
+                    <Disclosure variant="info" label={`Why the Atlas says ${atlasFigure}`}>
+                      <p className={styles.methodHint}>
+                        Both come from the same survey, weighted differently. Here the answers are
+                        weighted state by state, so that each state can be read against this figure.
+                        The Atlas weights them for the country as a whole: {atlasFigure}
+                        {nationalRow.ci_lo !== null && nationalRow.ci_hi !== null
+                          ? ` (${ciLabel(nationalRow.ci_level)}: ${formatCI(nationalRow)})`
+                          : ''}
+                        . {sizeLine(nationalRow)}.
+                      </p>
+                    </Disclosure>
+                  )}
+                </div>
+              )
+            }
             sortHead={
               // The chart's order is its value label's (ADR-0029).
               search.view === 'bars' ? (

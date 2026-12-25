@@ -106,12 +106,6 @@
   font-size: var(--text-sm);
 }
 
-.chartActions a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-
 .downloads {
   display: inline-flex;
   align-items: center;

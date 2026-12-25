@@ -268,30 +268,35 @@
   font-size: var(--text-xs);
 }
 
-/* "Why two US figures?": a fold under the header, its figure intact. */
-.fold {
-  margin: 0 0 var(--space-3);
-  color: var(--ink-secondary);
-  font-size: var(--text-sm);
+/* US States' United States overall (ADR-0040): a strip over the column
+   labels, the figure every state is read against — name, number, then
+   its interval and people; why the Atlas's differs, at the right. */
+.benchmark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  /* A flat band: nothing to press, unlike the boxes above it. */
+  background: var(--control-bg);
+  border-radius: var(--radius-md);
 }
 
-.fold summary {
-  width: fit-content;
-  color: var(--accent);
-  cursor: pointer;
+.benchmarkFigure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  min-height: 25px;
+  margin: 0;
 }
 
-.fold p {
-  max-width: 40rem;
-  margin: var(--space-2) 0 0;
-}
-
-/* US States: the national figure above the map, and the reason a control
-   is unavailable, inline in secondary ink. */
-.national {
-  color: var(--ink-secondary);
-  font-size: var(--text-sm);
-  margin: 0 0 var(--space-3);
+.benchmarkName {
+  color: var(--ink);
+  font-size: var(--text-base);
+  font-weight: 600;
 }
 
 /* The plain reason a control is unavailable: its own line, readable ink. */
@@ -320,6 +325,31 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     align-items: end;
+  }
+
+  /* The strip's note is a finger's target tall: it needs no room under
+     it, nor the column labels' own button over them. */
+  .benchmark {
+    margin-bottom: var(--space-1);
+  }
+
+  .benchmark:has(button) {
+    padding-bottom: 0;
+  }
+
+  /* Its room, held until both figures are in: three lines, or a share's
+     four (its people line is the longer one). */
+  .benchmark[data-pending] {
+    min-height: 96px;
+  }
+
+  .benchmark[data-pending='share'] {
+    min-height: 116px;
+  }
+
+  /* The note spans the strip, so its panel can. */
+  .benchmark > div {
+    flex: 1 1 100%;
   }
 
   /* On a phone the line follows Year itself. */

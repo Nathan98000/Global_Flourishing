@@ -16,9 +16,16 @@ describe('Stat', () => {
   test('an estimate never appears without CI and n — and never with a weight code', () => {
     render(<Stat row={testRow()} />)
     expect(screen.getByText('7.21')).toBeInTheDocument()
-    expect(screen.getByText(/\[7\.10, 7\.32\]/)).toBeInTheDocument()
+    expect(screen.getByText('95% CI: [7.10, 7.32]')).toBeInTheDocument()
     expect(screen.getByText('based on 1,204 people')).toBeInTheDocument()
     expect(screen.queryByText(/w_c1/)).toBeNull()
+  })
+
+  test('a share’s n is the people who gave its answer, in the cards’ words (ADR-0022)', () => {
+    render(<Stat row={testRow({ stat: 'proportion', level: 1, estimate: 0.469, n: 18427 })} />)
+    expect(screen.getByText('46.9%')).toBeInTheDocument()
+    expect(screen.getByText('18,427 people in the sample gave this answer')).toBeInTheDocument()
+    expect(screen.queryByText(/based on/i)).toBeNull()
   })
 
   test('a small cell appears with its n and no flag (ADR-0011)', () => {

@@ -9,18 +9,16 @@
 // The header (ADR-0029, G4): the title and the subtitle — which carries
 // the view's state in the controls' words — at full width; under them one
 // toolbar row: the page's display controls on the left, the chart's
-// one-line key, "How to read this chart" (Methods' annotated diagram) and
-// one "Download ▾" (CSV, PNG) on the right. On a phone page with an
-// Options sheet (G3) the links go into the sheet (ChartActions.tsx), the
-// key joins the column labels' row, and the subtitle leaves to the
-// summary line what it already says.
+// one-line key and one "Download ▾" (CSV, PNG) on the right. On a phone
+// page with an Options sheet (G3) Download goes into the sheet
+// (ChartActions.tsx), the key joins the column labels' row, and the
+// subtitle leaves to the summary line what it already says.
 //
 // Change's, the Atlas's and What Matters' headers are set as a heading
-// instead (`heading`, ADR-0038): the title, the question in the reading serif, one short line on what is
-// drawn; the links level with the title and the key at that line's right
-// end, right over the chart.
+// instead (`heading`, ADR-0038): the title, the question in the reading
+// serif, one short line on what is drawn; Download level with the title
+// and the key at that line's right end, right over the chart.
 
-import { Link, useRouter } from '@tanstack/react-router'
 import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ProgressBar, useDelayedFlags } from '../components/Loading'
 import { usePopupDismiss } from '../components/controls/usePopupDismiss'
@@ -60,27 +58,6 @@ export function downloadCsv(csv: CsvExport): void {
   document.body.append(link)
   link.click()
   link.remove()
-}
-
-/** Where "How to read this chart" goes: Methods' annotated diagram. */
-export const HOW_TO_READ = { to: '/methods', hash: 'how-to-read-the-charts' } as const
-
-/** "How to read this chart": a router link inside the app, a plain one
- * where a chart renders without it (a test, a story). */
-export function HowToRead() {
-  const router = useRouter({ warn: false })
-  if (!router) {
-    return (
-      <a className={styles.action} href={`${HOW_TO_READ.to}#${HOW_TO_READ.hash}`}>
-        How to read this chart
-      </a>
-    )
-  }
-  return (
-    <Link className={styles.action} to={HOW_TO_READ.to} hash={HOW_TO_READ.hash}>
-      How to read this chart
-    </Link>
-  )
 }
 
 /** What a chart drawn in HTML (a grid) says in its PNG's place (H13):
@@ -172,6 +149,7 @@ export function ChartFigure({
   toolbar,
   chartKey,
   hint,
+  benchmark,
   sortHead,
   csv,
   exportName,
@@ -190,7 +168,7 @@ export function ChartFigure({
    * picture on its own has to say; `subtitle` when absent. */
   pictureSubtitle?: string
   /** Set as a heading (ADR-0038): title, `intro`, subtitle down the left;
-   * the links and the key at the right of the first and last lines. */
+   * Download and the key at the right of the first and last lines. */
   heading?: boolean
   /** What the chart shows and its extremes — the screen-reader summary. */
   ariaLabel: string
@@ -210,6 +188,9 @@ export function ChartFigure({
    * ("Showing the first four countries…") — the header's, never a line
    * under the chart (ADR-0024). */
   hint?: ReactNode
+  /** The figure the chart's rows are read against (US States' United
+   * States overall — ADR-0040), over the column labels. */
+  benchmark?: ReactNode
   /** The labels over the chart's columns, the value's a sort button
    * (SortHead) — right above the chart, outside its chart node. */
   sortHead?: ReactNode
@@ -295,20 +276,14 @@ export function ChartFigure({
     observer.observe(host)
     return () => observer.disconnect()
   }, [keyInHead])
-  const links = !inSheet && (
-    <span className={styles.links}>
-      <HowToRead />
-      <span aria-hidden="true">·</span>
-      <DownloadMenu csv={csv} onPng={png} />
-    </span>
-  )
-  // Beside a heading, the links and (with no display controls to share a
+  const download = !inSheet && <DownloadMenu csv={csv} onPng={png} />
+  // Beside a heading, Download and (with no display controls to share a
   // row with) the key; a phone has no room beside it.
   const beside = heading && !narrow
   const besideKey = beside && !toolbar ? asideKey : undefined
   const rowKey = besideKey === undefined ? asideKey : undefined
-  const rowLinks = beside ? false : links
-  const hasAside = rowKey !== undefined || rowLinks !== false
+  const rowDownload = beside ? false : download
+  const hasAside = rowKey !== undefined || rowDownload !== false
   const id = useId()
 
   return (
@@ -337,19 +312,19 @@ export function ChartFigure({
       </figcaption>
       {beside && (
         <div className={styles.beside} data-beside="">
-          {links}
+          {download}
           {besideKey && <div className={styles.key}>{besideKey}</div>}
         </div>
       )}
       {/* One row under the title (G4): how it's drawn on the left; the
-          key, then how to read it and the downloads, on the right. */}
+          key, then the downloads, on the right. */}
       {(toolbar || hasAside) && (
         <div className={styles.toolbar} data-toolbar="">
           {toolbar && <div className={styles.tools}>{toolbar}</div>}
           {hasAside && (
             <div className={styles.aside}>
               {rowKey && <div className={styles.key}>{rowKey}</div>}
-              {rowLinks}
+              {rowDownload}
             </div>
           )}
         </div>
@@ -361,6 +336,7 @@ export function ChartFigure({
         </p>
       )}
       {!heading && intro}
+      {benchmark}
       {keyInHead ? (
         <div ref={heads} className={styles.heads} data-key-above={keyAbove || undefined}>
           {keyAbove && (

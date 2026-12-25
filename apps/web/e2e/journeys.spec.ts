@@ -108,8 +108,9 @@ test('1 — Atlas: 2024 alone; change the question through the picker and the or
   // A control moved: the URL changes, the page stays put (ADR-0016) — and
   // the country popover stays open while several countries are ticked in
   // a row.
-  // (The question bar is one row now, and no band stands above the page
-  // offline (H6): the fixture page scrolls less.)
+  // (Two countries and no footer (ADR-0039) fit the default window: a
+  // shorter one, so that there is something to scroll.)
+  await page.setViewportSize({ width: 1280, height: 560 })
   await page.evaluate('window.scrollTo(0, 50)')
   const scrolled = await page.evaluate<number>('window.scrollY')
   expect(scrolled).toBeGreaterThan(30)
@@ -331,7 +332,7 @@ test('6 — with the API blocked at the network level, the Atlas, Change and US 
   await expect(page.getByText('Median — needs the live data service.')).toBeVisible()
   expect(await page.evaluate<number>('window.__layoutShift')).toBeLessThan(0.1)
   // "Show" starts at the toolbar's left edge, its reason on the same
-  // line, the key level with both; the links are level with the title.
+  // line, the key level with both; Download is level with the title.
   const toolbar = page.locator('[data-toolbar]')
   const box = async (locator: Locator) => {
     const found = await locator.boundingBox()
@@ -342,12 +343,12 @@ test('6 — with the API blocked at the network level, the Atlas, Change and US 
   const show = await box(toolbar.locator('fieldset > span').first())
   const reason = await box(page.getByText('Median — needs the live data service.'))
   const key = await box(toolbar.getByText('mean', { exact: true }))
-  const links = await box(page.getByRole('link', { name: 'How to read this chart' }))
+  const download = await box(page.getByRole('button', { name: 'Download', exact: true }))
   const title = await box(caption(page).getByRole('heading'))
   expect(Math.abs(show.left - edge)).toBeLessThan(1)
   expect(Math.abs(reason.middle - show.middle)).toBeLessThan(2)
   expect(Math.abs(key.middle - show.middle)).toBeLessThan(2)
-  expect(Math.abs(links.middle - title.middle)).toBeLessThan(6)
+  expect(Math.abs(download.middle - title.middle)).toBeLessThan(6)
 
   // A median link offline shows the mean, says why, and blames no one:
   // Median is unavailable, with its reason in view.
@@ -370,7 +371,7 @@ test('6 — with the API blocked at the network level, the Atlas, Change and US 
   await page.goto('/states?outcome=HAPPY')
   const states = page.getByRole('group', { name: /Happiness by US state/ })
   await expect(states.getByRole('listitem')).not.toHaveCount(0)
-  await expect(page.getByText(/^United States overall:/)).toBeVisible()
+  await expect(page.locator('[data-benchmark]')).toContainText(/United States overall\s*\d/)
   await page.getByText('Median', { exact: true }).click()
   await expect(page).toHaveURL(/stat=quantile/)
   await expect(page.getByRole('button', { name: 'Sort: Median, highest first' })).toBeVisible()
@@ -412,7 +413,7 @@ test('7 — Change with a country where fewer people answered again: the interva
   ).toBeVisible()
   const figure = page.getByRole('group', { name: /mean change among the same people/ })
   await expect(figure).toBeVisible()
-  // Set as a heading (ADR-0038): the links level with the title, the key
+  // Set as a heading (ADR-0038): Download level with the title, the key
   // level with the line over the chart, both at the right edge.
   const box = async (locator: Locator) => {
     const found = await locator.boundingBox()
@@ -427,11 +428,11 @@ test('7 — Change with a country where fewer people answered again: the interva
       .first()
       .getByText(/2023 → 2024/),
   )
-  const links = await box(beside.getByRole('button', { name: 'Download' }))
+  const download = await box(beside.getByRole('button', { name: 'Download' }))
   const key = await box(beside.getByText('mean change'))
-  expect(Math.abs(links.middle - title.middle)).toBeLessThan(6)
+  expect(Math.abs(download.middle - title.middle)).toBeLessThan(6)
   expect(Math.abs(key.middle - line.middle)).toBeLessThan(3)
-  expect(Math.abs(links.right - frame.right)).toBeLessThan(2)
+  expect(Math.abs(download.right - frame.right)).toBeLessThan(2)
 
   // The withdrawn sentence is absent, and nothing shaped like it.
   await expect(
@@ -489,7 +490,7 @@ test('8 — What Matters with a combined-midyear country: one view at a time —
     caption(page).getByText('What matters most, by country', { exact: true }),
   ).toBeVisible()
   // Its heading (ADR-0038): what was rated, then the statistic and when;
-  // the links level with the title.
+  // Download level with the title.
   await expect(caption(page).getByText(/^One thing, rated from 0/)).toBeVisible()
   await expect(
     caption(page).getByText('Mean score · Midyear survey, Nov 2023–Dec 2024', { exact: true }),
@@ -500,8 +501,8 @@ test('8 — What Matters with a combined-midyear country: one view at a time —
     return box.y + box.height / 2
   }
   const title = await middle(caption(page).getByRole('heading'))
-  const links = await middle(page.getByRole('link', { name: 'How to read this chart' }))
-  expect(Math.abs(links - title)).toBeLessThan(6)
+  const download = await middle(page.getByRole('button', { name: 'Download', exact: true }))
+  expect(Math.abs(download - title)).toBeLessThan(6)
   const matrix = page.getByRole('group', {
     name: /How important people rate 1 item in each of 2 countries, as a matrix/,
   })
@@ -603,24 +604,39 @@ test('9 — US States: opens on the chart beside one US figure, finds a state, a
   page,
 }) => {
   await serviceUp(page)
+  // The Atlas's US figure, on its own weight, a little above the states'
+  // (in the fixtures the two round alike): fixture rows, never real data.
+  await page.route('**/data/v1/HAPPY/Y2/mean_by-country_code.json', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as {
+      rows: { group: Record<string, unknown>; estimate: number }[]
+    }
+    for (const row of body.rows) if (row.group['country_code'] === 22) row.estimate += 0.2
+    await route.fulfill({ response, json: body })
+  })
   await page.goto('/states?outcome=HAPPY')
   await expect(caption(page).getByText('Happiness', { exact: true })).toBeVisible()
-  // The chart by default (ADR-0030): each state's interval; the subtitle
-  // carries the state in the controls' words (ADR-0029).
+  // The chart by default (ADR-0030): each state's interval; one line under
+  // the question says what is drawn and when (ADR-0040).
   const chart = page.getByRole('group', { name: /Happiness by US state/ })
   await expect(chart).toBeVisible()
   await expect(page.getByRole('group', { name: 'View' }).getByLabel('Chart')).toBeChecked()
-  await expect(page.locator('figcaption').getByText(/· 2023 · highest first$/)).toBeVisible()
-  // One US figure (F14): "United States overall", its CI and n above the
-  // chart and on its line; the national weight's figure in a fold.
-  await expect(page.getByText(/^United States overall:/)).toBeVisible()
+  await expect(caption(page).getByText('Mean score, 0–10 · 2024', { exact: true })).toBeVisible()
+  // 2024 alone (ADR-0040): no Year to choose.
+  await expect(page.getByRole('group', { name: 'Year' })).toHaveCount(0)
+  // One US figure (F14), its CI and n in a strip over the chart and on
+  // the chart's line; why the Atlas's differs, one press away.
+  const strip = page.locator('[data-benchmark]')
+  await expect(strip).toContainText(
+    /United States overall\s*[\d.]+\s*95% CI: \[.+\] · based on [\d,]+ people/,
+  )
   await expect(page.getByText(/US overall \(state weights\)/)).toHaveCount(0)
-  const fold = page.locator('details', { hasText: 'Why two US figures?' })
-  await expect(fold.getByText(/the United States overall is/)).toBeHidden()
-  await fold.getByText('Why two US figures?').click()
-  await expect(
-    fold.getByText(/the United States overall is .* based on [\d,]+ people\./),
-  ).toBeVisible()
+  const note = strip.getByText(/for the country as a whole: .* Based on [\d,]+ people\./)
+  await expect(note).toBeHidden()
+  await strip.getByRole('button', { name: /^Why the Atlas says / }).click()
+  await expect(note).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(note).toBeHidden()
   await expect(page.getByText('Data table', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('cell')).toHaveCount(0)
   // No line under the chart (ADR-0024).
@@ -1479,8 +1495,7 @@ test('13 — a phone: the chart on the first screen; pick a question, reverse th
   await options.click()
   const sheet = page.getByRole('dialog', { name: 'Chart options' })
   await expect(sheet.getByRole('radio', { name: 'Mean' })).toBeFocused()
-  // The chart's links wait at the sheet's foot (G3).
-  await expect(sheet.getByRole('link', { name: 'How to read this chart' })).toBeVisible()
+  // The chart's downloads wait at the sheet's foot (G3).
   await expect(sheet.getByRole('button', { name: 'Download CSV' })).toBeVisible()
   await sheet.getByText('Distribution', { exact: true }).click()
   await expect(page).toHaveURL(/\?outcome=HAPPY&stat=distribution&dir=asc$/)
@@ -1583,7 +1598,8 @@ test('14 — a keyboard reads a chart row by row: one tab stop, ↑ ↓ Home End
   ).toBeFocused()
   await expect(states.getByRole('tooltip')).toContainText(someState)
   await expect(pinned).toBeHidden()
-  await page.keyboard.press('ArrowDown')
+  // (Two states in the fixtures' 2024, this one the lower: up, not down.)
+  await page.keyboard.press('ArrowUp')
   await expect(pinned).toBeVisible()
   await expect(states.getByRole('tooltip')).not.toContainText(someState)
 

@@ -9,7 +9,7 @@ import { useMemo, type ReactNode } from 'react'
 import { useEstimates } from '../api/estimates'
 import { NetworkError } from '../api/errors'
 import { useBootStatus, useHealth, useMeta } from '../api/meta'
-import { isWave, type Stat, type VariableSummary } from '../api/types'
+import type { Stat } from '../api/types'
 import { useVariable, useVariables } from '../api/variables'
 import { ChartFigure, type CsvExport } from '../charts/ChartFigure'
 import { ChartKey } from '../charts/ChartKey'
@@ -36,9 +36,16 @@ import { formatCount } from '../format'
 import { defaultLevel, groupValueLabel, outcomeLevels, scaleSubtitle } from '../labels'
 import { DEFAULT_DIR, reversed, sortAtlasRows } from '../sortRows'
 import { searchNavigation } from '../state/navigate'
-import { ATLAS_WAVE, atlasRequest, atlasSearchParams, type AtlasSearch } from '../state/search'
+import {
+  NO_MATCH_NOTE,
+  OTHER_YEAR,
+  YEAR,
+  askedThisYear,
+  otherYearAsked as askedOtherYear,
+} from '../state/oneYear'
+import { SHOWN_WAVE, atlasRequest, atlasSearchParams, type AtlasSearch } from '../state/search'
 import { NARROW_VIEWPORT, useMediaQuery } from '../useMediaQuery'
-import { WAVE_NAMES, WAVE_TITLES } from '../waves'
+import { WAVE_NAMES } from '../waves'
 import styles from './AtlasView.module.css'
 import {
   countOf,
@@ -53,12 +60,6 @@ import {
 } from './viewState'
 
 const route = getRouteApi('/')
-
-/** The page's one year, in words. */
-const YEAR = WAVE_TITLES[ATLAS_WAVE] ?? ATLAS_WAVE
-
-const askedThisYear = (variable: VariableSummary): boolean =>
-  variable.waves_available.includes(ATLAS_WAVE)
 
 export function AtlasView() {
   const search = route.useSearch()
@@ -238,8 +239,7 @@ export function AtlasView() {
   const questions = variables.data.list.filter(
     (candidate) => askedThisYear(candidate) || candidate.name === search.outcome,
   )
-  // An old link to a year the page no longer shows, its only fault.
-  const otherYearAsked = search.invalid?.length === 1 && isWave(search.invalidRaw?.['wave'])
+  const otherYearAsked = askedOtherYear(search)
   // The year a question the page can't show was asked, for Segments.
   const otherYear = variable?.waves_available[0]
 
@@ -439,11 +439,7 @@ export function AtlasView() {
       <InvalidParamsNotice
         // With no answers this year, the page's own words say it.
         invalid={otherYearAsked && chartable && !yearAsked ? undefined : search.invalid}
-        message={
-          otherYearAsked
-            ? `This page shows ${YEAR} answers only; the link asked for another year.`
-            : undefined
-        }
+        message={otherYearAsked ? OTHER_YEAR : undefined}
         onDismiss={() => {
           void navigate(
             searchNavigation(
@@ -465,11 +461,11 @@ export function AtlasView() {
           variant="field"
           label="Question"
           variables={questions}
-          wave={ATLAS_WAVE}
+          wave={SHOWN_WAVE}
           unavailable={(candidate) =>
             askedThisYear(candidate) ? undefined : `Not asked in ${YEAR}`
           }
-          noMatchNote={`This page lists the questions asked in ${YEAR}; Segments has the other years too.`}
+          noMatchNote={NO_MATCH_NOTE}
           value={search.outcome}
           topic={search.topic}
           onPick={(outcome) => handlePick({ outcome })}

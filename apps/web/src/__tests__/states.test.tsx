@@ -48,7 +48,7 @@ const stateRow = (state: string, estimate: number, extra = {}) =>
     estimate,
     ci_lo: estimate - 0.1,
     ci_hi: estimate + 0.1,
-    weight: 'w_state_c1',
+    weight: 'w_state_c2',
     ...extra,
   })
 
@@ -56,9 +56,10 @@ const statesResponse = testResponse(
   [stateRow('CA', 7.1), stateRow('TX', 6.8), stateRow('VT', 7.4), stateRow('NY', 6.5)],
   {
     outcome: 'sfi',
+    waves: ['Y2'],
     scope: 'us_state',
-    weight_key: 'us_state:y1',
-    weight: 'w_state_c1',
+    weight_key: 'us_state:y2',
+    weight: 'w_state_c2',
     by: ['state'],
   },
 )
@@ -96,23 +97,15 @@ const tier: Routes = {
     scoring: null,
     components: [],
   },
-  '/data/v1/sfi/Y1/mean_by-country_code.json': testResponse(
+  '/data/v1/sfi/Y2/mean_by-country_code.json': testResponse(
     [
       testRow({ group: { country_code: 1 }, estimate: 6.9 }),
       testRow({ group: { country_code: 22 }, estimate: 7.21, ci_lo: 7.1, ci_hi: 7.32, n: 38299 }),
     ],
-    { outcome: 'sfi' },
-  ),
-  '/data/v1/sfi/Y2/mean_by-country_code.json': testResponse(
-    [testRow({ group: { country_code: 22 }, estimate: 7.05, n: 30000, weight: 'w_c2' })],
     { outcome: 'sfi', waves: ['Y2'] },
   ),
   '/health': okHealth,
-  '/data/v1/sfi/Y1/us_state/mean_by-state.json': statesResponse,
-  '/data/v1/sfi/Y2/us_state/mean_by-state.json': {
-    ...statesResponse,
-    meta: { ...statesResponse.meta, waves: ['Y2'] },
-  },
+  '/data/v1/sfi/Y2/us_state/mean_by-state.json': statesResponse,
   // The whole US on the state weight: the reference the states are read against.
   '/us_state/mean_overall.json': testResponse(
     [
@@ -122,10 +115,10 @@ const tier: Routes = {
         ci_lo: 6.95,
         ci_hi: 7.09,
         n: 38142,
-        weight: 'w_state_c1',
+        weight: 'w_state_c2',
       }),
     ],
-    { outcome: 'sfi', scope: 'us_state', weight_key: 'us_state:y1', weight: 'w_state_c1', by: [] },
+    { outcome: 'sfi', scope: 'us_state', weight_key: 'us_state:y2', weight: 'w_state_c2', by: [] },
   ),
   'states-10m': topology,
 }
@@ -324,16 +317,17 @@ describe('US States view', () => {
     expect(screen.queryByRole('button', { name: /^Sort: / })).toBeNull()
   })
 
-  test('the question bar: Question, then Year (ADR-0029)', async () => {
+  test('the question bar: Question, then Find a state; no Year to choose (ADR-0040)', async () => {
     mockFetch(tier)
     await renderAt('/states')
     await screen.findByRole('button', { name: /^Question: / })
-    expect(barLabels()).toEqual(['Question', 'Year'])
+    expect(barLabels()).toEqual(['Question', 'Find a state'])
+    expect(screen.queryByRole('group', { name: 'Year' })).toBeNull()
     // The deck: what you can see, then how to read it (F18) — no "state
     // weights".
     expect(
       screen.getByText(
-        'How each US state compares with the country as a whole. Smaller states rest on fewer people, so their intervals are wider.',
+        'How each US state compared with the country as a whole in 2024. Smaller states rest on fewer people, so their intervals are wider.',
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/state weights/)).toBeNull()
@@ -351,25 +345,29 @@ describe('US States view', () => {
     await waitFor(() => expect(router.state.location.searchStr).toBe('?outcome=HAPPY'))
   })
 
-  test('the map view (an old view=map link): states beside one US figure; the national one in a fold', async () => {
+  test('the map view (an old view=map link): states beside one US figure; why the Atlas’s differs, one press away', async () => {
     const calls = mockFetch(tier)
     await renderAt('/states?view=map')
     const figure = await screen.findByRole('img', { name: /Secure Flourishing Index by US state/ })
     expect(figure).toBeInTheDocument()
     // One US figure (F14): the whole US on the state weight, by name.
-    expect(await screen.findByText(/^United States overall:/)).toBeInTheDocument()
-    expect(screen.getByText('7.02')).toBeInTheDocument()
+    const strip = document.querySelector('[data-benchmark]') as HTMLElement
+    expect(within(strip).getByText('United States overall')).toBeInTheDocument()
+    expect(await within(strip).findByText('7.02')).toBeInTheDocument()
+    expect(within(strip).getByText('95% CI: [6.95, 7.09]')).toBeInTheDocument()
     // The n, and no weight code: the weighting is said in words.
     expect(screen.getByText('based on 38,142 people')).toBeInTheDocument()
     expect(screen.queryByText(/US overall \(state weights\)/)).toBeNull()
-    // The national-weight figure waits in a fold, its CI and n intact.
-    const fold = screen.getByText('Why two US figures?').closest('details') as HTMLElement
-    expect(fold).not.toHaveAttribute('open')
+    // The Atlas's figure, on the national weight, waits behind a button
+    // that says what it explains, its CI and n intact (ADR-0040).
+    const why = await within(strip).findByRole('button', { name: 'Why the Atlas says 7.21' })
+    expect(why).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(why)
     expect(
-      within(fold).getByText(
-        /the United States overall is 7\.21 \(95% CI: \[7\.10, 7\.32\]\), based on 38,299 people\./,
+      within(strip).getByText(
+        /for the country as a whole: 7\.21 \(95% CI: \[7\.10, 7\.32\]\)\. Based on 38,299 people\.$/,
       ),
-    ).toBeInTheDocument()
+    ).toBeVisible()
     // The legend row says what the colours can't, beside the ramp.
     expect(
       await screen.findByText(
@@ -377,8 +375,8 @@ describe('US States view', () => {
       ),
     ).toBeInTheDocument()
     // Both from their files; the live service is asked for neither (ADR-0035).
-    expect(calls).toContain('/data/v1/sfi/Y1/us_state/mean_by-state.json')
-    expect(calls).toContain('/data/v1/sfi/Y1/us_state/mean_overall.json')
+    expect(calls).toContain('/data/v1/sfi/Y2/us_state/mean_by-state.json')
+    expect(calls).toContain('/data/v1/sfi/Y2/us_state/mean_overall.json')
     expect(calls.some((url) => /\/v1\/(states|aggregate)\?/.test(url))).toBe(false)
     // The topology arrives inside the lazy chunk, never before; nothing
     // is pooled, so the legend has no pooled entry (ADR-0028).
@@ -390,7 +388,7 @@ describe('US States view', () => {
     // are (H2); its status counts states (H3).
     expect(figure.getAttribute('aria-label')).toMatch(/in the CSV \(Download\)\.$/)
     expect(screen.getByText(/^Updated: /).textContent).toMatch(
-      /^Updated: Secure Flourishing Index — mean score, 0–10 · 2023\. \d+ states?\.$/,
+      /^Updated: Secure Flourishing Index — mean score, 0–10 · 2024\. \d+ states?\.$/,
     )
     // No data table (ADR-0022): each state's card carries its numbers.
     expect(screen.queryByText('Data table')).toBeNull()
@@ -404,12 +402,12 @@ describe('US States view', () => {
     const calls = mockFetch({
       ...tier,
       '/health': new TypeError('fetch failed'),
-      '/data/v1/sfi/Y1/us_state/quantile_by-state.json': {
+      '/data/v1/sfi/Y2/us_state/quantile_by-state.json': {
         ...statesResponse,
         meta: { ...statesResponse.meta, stat: 'quantile' },
         rows: statesResponse.rows.map((row) => ({ ...row, stat: 'quantile', p: 0.5 })),
       },
-      '/data/v1/sfi/Y1/us_state/quantile_overall.json': testResponse(
+      '/data/v1/sfi/Y2/us_state/quantile_overall.json': testResponse(
         [testRow({ group: {}, stat: 'quantile', p: 0.5, estimate: 7.4 })],
         { outcome: 'sfi', stat: 'quantile', scope: 'us_state', by: [] },
       ),
@@ -425,22 +423,51 @@ describe('US States view', () => {
     expect(
       await screen.findByRole('button', { name: 'Sort: Median, highest first' }),
     ).toBeInTheDocument()
-    await waitFor(() => expect(calls).toContain('/data/v1/sfi/Y1/us_state/quantile_by-state.json'))
+    await waitFor(() => expect(calls).toContain('/data/v1/sfi/Y2/us_state/quantile_by-state.json'))
     expect(screen.queryByText(/(This view|Median) (— )?needs the live data service/)).toBeNull()
   })
 
-  test('the states chart’s subtitle carries its state in the controls’ words', async () => {
+  test('the header is a heading: the title, the question, one line on what is drawn (ADR-0040)', async () => {
     mockFetch(tier)
     await renderAt('/states?view=bars')
     await screen.findByRole('group', { name: /Secure Flourishing Index by US state/ })
-    // No weight jargon: the year and the order (ADR-0029).
+    const figure = screen.getByRole('figure')
+    // The statistic and the year; the value's label says the order, and
+    // the announcement the whole state.
     expect(
-      screen.getByText('Mean score, 0–10 · 2023 · highest first', { selector: 'figcaption *' }),
+      screen.getByText('Mean score, 0–10 · 2024', { selector: 'figcaption *' }),
     ).toBeInTheDocument()
+    expect(screen.getByText(/^Updated: /).textContent).toMatch(/ · 2024 · highest first\. /)
+    expect(
+      await screen.findByText(/^Mean of 12 questions/, { selector: 'figcaption *' }),
+    ).toBeInTheDocument()
+    // Download beside the title; how the chart is drawn, and its key, on a
+    // row of their own — finding a state is the question bar's.
+    const beside = figure.querySelector('[data-beside]') as HTMLElement
+    expect(within(beside).getByRole('button', { name: 'Download' })).toBeInTheDocument()
+    const toolbar = figure.querySelector('[data-toolbar]') as HTMLElement
+    expect(within(toolbar).getByRole('group', { name: 'Show' })).toBeInTheDocument()
+    expect(within(toolbar).getByRole('group', { name: 'View' })).toBeInTheDocument()
+    expect(within(toolbar).getByText('95% CI')).toBeInTheDocument()
+    expect(within(figure).queryByLabelText('Find a state')).toBeNull()
+    // No weight jargon, and no line under the chart (ADR-0024).
     expect(screen.queryByText(/state weights/, { selector: 'figcaption *' })).toBeNull()
-    // No line under the chart (ADR-0024).
-    const text = screen.getByRole('main').textContent ?? ''
-    expect(text).not.toContain('weighted so each')
+    expect(screen.getByRole('main').textContent ?? '').not.toContain('weighted so each')
+  })
+
+  test('where the Atlas shows the same figure there is nothing to explain (ADR-0040)', async () => {
+    mockFetch({
+      ...tier,
+      '/data/v1/sfi/Y2/mean_by-country_code.json': testResponse(
+        [testRow({ group: { country_code: 22 }, estimate: 7.019 })],
+        { outcome: 'sfi', waves: ['Y2'] },
+      ),
+    })
+    await renderAt('/states')
+    await screen.findByRole('group', { name: /Secure Flourishing Index by US state/ })
+    expect(await screen.findByText('7.02')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByRole('button', { name: /Why the Atlas/ })).toBeNull()
   })
 
   test('no adjustment box: an old adj=true link shows the page without it, never asked for (ADR-0034)', async () => {
@@ -455,15 +482,65 @@ describe('US States view', () => {
     expect(calls.some((url) => url.includes('adj'))).toBe(false)
   })
 
-  test("a year the question wasn't asked in says why, in view (F6)", async () => {
-    mockFetch(tier)
-    await renderAt('/states?view=bars')
-    await screen.findByRole('group', { name: /Secure Flourishing Index by US state/ })
-    const midyear = within(screen.getByRole('group', { name: 'Year' })).getByRole('radio', {
-      name: 'Midyear',
+  const earlyVariable = {
+    ...happyVariable,
+    name: 'EARLY',
+    display_name: 'Asked early',
+    waves_available: ['Y1'],
+  }
+
+  test('it lists only the questions asked in 2024; a link to another says so, with the way to it (ADR-0040)', async () => {
+    const calls = mockFetch({
+      ...tier,
+      '/data/variables.json': { variables: [sfiVariable, happyVariable, earlyVariable] },
     })
-    expect(midyear).toBeDisabled()
-    expect(midyear).toHaveAccessibleDescription('Midyear: not asked')
+    await renderAt('/states')
+    fireEvent.click(await screen.findByRole('button', { name: /^Question: / }))
+    expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search 2 questions')
+    cleanup()
+    // The old link that named the year too is told once.
+    await renderAt('/states?outcome=EARLY&wave=Y1')
+    expect(await screen.findByText('No 2024 answers for “Asked early”')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'See its answers from 2023, by country, on Segments' }),
+    ).toHaveAttribute('href', '/segments?outcome=EARLY')
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull()
+    expect(screen.queryByRole('figure')).toBeNull()
+    expect(barLabels()).toEqual(['Question'])
+    // Nothing was asked for that could only be refused.
+    expect(calls.some((url) => /EARLY\/Y\d\/|\/v1\/(states|aggregate)\?/.test(url))).toBe(false)
+  })
+
+  test('an old link to another year opens 2024 and says so; one to 2024 opens it in silence (ADR-0040)', async () => {
+    const calls = mockFetch(tier)
+    const router = await renderAt('/states?wave=Y1')
+    expect(
+      await screen.findByText(
+        /^This page shows 2024 answers only; the link asked for another year\./,
+      ),
+    ).toHaveAttribute('data-params', 'wave')
+    await screen.findByRole('group', { name: /Secure Flourishing Index by US state/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    await waitFor(() => expect(router.state.location.searchStr).toBe(''))
+    cleanup()
+    const silent = await renderAt('/states?wave=Y2')
+    await screen.findByRole('group', { name: /Secure Flourishing Index by US state/ })
+    expect(silent.state.location.searchStr).toBe('')
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull()
+    expect(calls.some((url) => url.includes('/Y1/'))).toBe(false)
+  })
+
+  test('a question no one in the United States was asked says so in place of an empty chart', async () => {
+    mockFetch({
+      ...tier,
+      '/data/v1/sfi/Y2/us_state/mean_by-state.json': { ...statesResponse, rows: [] },
+    })
+    await renderAt('/states')
+    expect(
+      await screen.findByText('The United States has no answers to this question'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('figure')).toBeNull()
+    expect(screen.getByLabelText('Find a state')).toBeDisabled()
   })
 
   test('with no view the page opens on the chart: each state by value, the US line labelled (ADR-0030)', async () => {

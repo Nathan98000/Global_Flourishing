@@ -112,7 +112,7 @@ A 60-line prototype (blank → NaN, sentinel codes → NaN, mean of the 12 SFI i
 
 ### 3.7 Data governance
 
-- **Citation.** Every page footer and the README cite the dataset DOI `10.17605/OSF.IO/3JTZ8` and the study profile paper, as the data-use terms require.
+- **Citation.** The Methods page and the README cite the dataset DOI `10.17605/OSF.IO/3JTZ8` and the study profile paper, and every downloaded PNG carries the DOI, as the data-use terms require. (A footer cited it on every page until 25 December 2026 — ADR-0039.)
 - **Redistribution.** Raw CSVs are excluded from git (`.gitignore` + a checksum manifest). The build fetches them from OSF or a private bucket. The deployed API only ever returns aggregates.
 - **Small cells.** The data are already de-identified, but cross-tabs (state × religion × age band) can produce tiny cells that are statistically meaningless. Cells with unweighted n < 50 are suppressed by default (configurable), and n is always displayed.
 - **Sensitive variables.** None of the IRB-gated fields (coarse geolocation, interviewer demographics, interview language) are in these public files, so nothing special is required, but the schema reserves a `restricted` flag in case Wave 3 access is added.
@@ -147,7 +147,7 @@ A 60-line prototype (blank → NaN, sentinel codes → NaN, mean of the 12 SFI i
 | **Compare** | 2–5 countries or segments across the six SFI domains (dumbbell / radar) and any chosen items (retired in September 2026 — ADR-0017: a single-country split is what Segments does). | 5 |
 | **Change** | Wave 1 → Wave 2 for the same respondents using `L2` weights: mean change with CI, histogram of individual change, transition matrix for categorical items, retention shown prominently. | 5 |
 | **What Matters** | The midyear importance items across all countries: what people rank highest (money vs relationships vs meaning), how that varies by age and country, and how stated priorities relate to Wave 2 flourishing (e.g. valuing money over relationships × life satisfaction), using `L_1M` / `L_1M2` weights. Also social media time × mental health and food insecurity × financial-domain scores. | 5 |
-| **US States** | State choropleth with state weights, state-vs-national comparisons for annual and midyear items. | 5 |
+| **US States** | State choropleth with state weights, state-vs-national comparisons. 2024 only since December 2026 (ADR-0040); before that, annual and midyear items. | 5 |
 | **Correlates** | "What travels with X?": ranked weighted associations between an outcome and every other item, per country heatmap; adjusted associations with controls. | 6 |
 | **Methods** | Plain-language explanation of weights, CIs, suppression, and the difference between association and cause; links to the study papers. | 4, updated 6 |
 
@@ -346,7 +346,7 @@ Wave 3 ingestion (April 2027); plain-English query with a constrained grammar; p
 
 **Launch checklist**
 
-- Data version and DOI visible in footer; README explains provenance and quirks.
+- DOI on the Methods page and data version in every CSV (no footer — ADR-0039); README explains provenance and quirks.
 - Every chart shows weight, n, CI; suppression is rendered, not silently dropped.
 - Lighthouse performance ≥ 90, accessibility ≥ 95 on Atlas and Codebook; bundle within budget.
 - p95 warm latency < 300 ms; cold-start path documented; static tier serves Atlas with the API down.

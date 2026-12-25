@@ -1,12 +1,9 @@
-// The shell: skip link, header/nav, honest boot banner on the data
+// The shell: skip link, header/nav, and an honest boot banner on the data
 // views when no page can load or every view is live (never above a page
 // that works: while only the live service is down, the nav marks the
-// pages that need it and each page says its own piece — H6, ADR-0033),
-// and a footer that carries the citation and a link to how to
-// read the charts — nothing else (owner decision 5; the link, the
-// 21 Oct review: the data version lives in the CSV header and Methods; the
-// causation caveat lives on Methods, where it is explained rather than
-// asserted). Phase 5 added Change, What Matters and US States to the nav
+// pages that need it and each page says its own piece — H6, ADR-0033).
+// No footer (ADR-0039): the citation lives on Methods and in every PNG,
+// the data version in the CSV header, the causation caveat on Methods. Phase 5 added Change, What Matters and US States to the nav
 // (and Compare, retired 25 Sept — ADR-0017); Phase 6 adds Correlates.
 // The Codebook left the nav for a link from Methods (ADR-0021) — seven
 // items, the secondary three behind "More" on a phone.
@@ -24,13 +21,10 @@ import {
   type RefObject,
 } from 'react'
 import { useBootStatus } from '../api/meta'
-import { HOW_TO_READ } from '../charts/ChartFigure'
 import { NAV_ITEMS, NAV_PRIMARY_COUNT, isDataView, navCovers, type NavItem } from '../nav'
 import { useCarriedQuestion, type CarriedSearch } from '../state/carryQuestion'
 import { NARROW_VIEWPORT, NAV_FOLD_VIEWPORT, useMediaQuery } from '../useMediaQuery'
 import styles from './AppShell.module.css'
-
-const DATA_CITATION_URL = 'https://doi.org/10.17605/OSF.IO/3JTZ8'
 
 function BootBanner() {
   const boot = useBootStatus()
@@ -265,21 +259,6 @@ export function AppShell() {
           <Outlet />
         </ChartActionsProvider>
       </main>
-      <footer className={styles.footer}>
-        <p className={styles.footerLine}>
-          Data:{' '}
-          <a href={DATA_CITATION_URL}>
-            Global Flourishing Study, Waves 1&ndash;2 (2023&ndash;2024)
-          </a>
-          , Center for Open Science / Gallup / Harvard Human Flourishing Program / Baylor Institute
-          for Global Human Flourishing.
-        </p>
-        <p className={styles.footerLine}>
-          <Link to={HOW_TO_READ.to} hash={HOW_TO_READ.hash}>
-            How to read the charts
-          </Link>
-        </p>
-      </footer>
     </div>
   )
 }

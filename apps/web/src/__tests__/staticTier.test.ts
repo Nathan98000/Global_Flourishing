@@ -139,7 +139,7 @@ describe('Change and US States are files too (ADR-0035)', () => {
     }
   })
 
-  test('whatever the two pages can be asked is a file: each question, year and statistic', () => {
+  test('whatever the two pages can be asked is a file: each question and statistic', () => {
     const paths = new Set(index.files.map((file) => file.path))
     for (const name of new Set(index.files.map((file) => file.outcome))) {
       const variable = byName.get(name)!
@@ -150,9 +150,10 @@ describe('Change and US States are files too (ADR-0035)', () => {
         expect(paths.has(path!), path!).toBe(true)
       }
       const numeric = variable.scale_type === 'scale_0_10' || variable.scale_type === 'count'
-      for (const wave of waves) {
+      // US States shows 2024 alone (ADR-0040).
+      if (waves.includes('Y2')) {
         for (const stat of numeric ? [undefined, 'quantile'] : [undefined]) {
-          const search = parseStatesSearch({ outcome: name, wave, stat })
+          const search = parseStatesSearch({ outcome: name, stat })
           const path = statesStaticPath(statesRequest(search, variable))
           expect(paths.has(path!), path!).toBe(true)
         }

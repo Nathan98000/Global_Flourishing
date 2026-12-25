@@ -138,7 +138,7 @@ async function renderAt(path: string) {
   return router
 }
 
-test('the shell renders nav, the deck line, and a footer with the citation and how to read the charts', async () => {
+test('the shell renders nav and the deck line, and no footer (ADR-0039)', async () => {
   mockFetch(staticTier)
   await renderAt('/')
   const nav = await screen.findByRole('navigation', { name: 'Main' })
@@ -156,18 +156,9 @@ test('the shell renders nav, the deck line, and a footer with the citation and h
   )
   expect(deck).toHaveTextContent(/^How people in 2 countries rated their own lives/)
   expect(within(deck).getByText('2 countries')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /Global Flourishing Study/ })).toHaveAttribute(
-    'href',
-    'https://doi.org/10.17605/OSF.IO/3JTZ8',
-  )
-  // The footer carries the citation (decision 5) and, since the 21 Oct
-  // review, a link to how to read the charts — nothing else.
-  const footer = screen.getByRole('contentinfo')
-  expect(within(footer).getByRole('link', { name: 'How to read the charts' })).toHaveAttribute(
-    'href',
-    '/methods#how-to-read-the-charts',
-  )
-  expect(within(footer).getAllByRole('link')).toHaveLength(2)
+  // The citation is on Methods; no page links to how to read the charts.
+  expect(screen.queryByRole('contentinfo')).toBeNull()
+  expect(screen.queryByRole('link', { name: /How to read/ })).toBeNull()
   expect(screen.queryByText(/data version/)).toBeNull()
   expect(screen.queryByText(/associations, not causes/)).toBeNull()
   // One light theme (ADR-0023): no theme switch in the header.
@@ -426,7 +417,8 @@ test('the nav carries the question, and its year, to the pages that can show it 
   await renderAt('/?outcome=HAPPY')
   const nav = screen.getByRole('navigation', { name: 'Main' })
   const href = (name: string) => within(nav).getByRole('link', { name }).getAttribute('href')
-  await waitFor(() => expect(href('US States')).toBe('/states?outcome=HAPPY&wave=Y2'))
+  // The Atlas and US States show 2024 alone: their links name no year.
+  await waitFor(() => expect(href('US States')).toBe('/states?outcome=HAPPY'))
   expect(href('Atlas')).toBe('/?outcome=HAPPY')
   expect(href('Segments')).toBe('/segments?outcome=HAPPY&wave=Y2')
   // Change takes no year; Correlates, What Matters and Methods stay plain.
@@ -461,8 +453,8 @@ test('the year travels with the default question too, whose URL names only the y
   await renderAt('/')
   const nav = screen.getByRole('navigation', { name: 'Main' })
   const href = (name: string) => within(nav).getByRole('link', { name }).getAttribute('href')
-  await waitFor(() => expect(href('US States')).toBe('/states?wave=Y2'))
-  expect(href('Segments')).toBe('/segments?wave=Y2')
+  await waitFor(() => expect(href('Segments')).toBe('/segments?wave=Y2'))
+  expect(href('US States')).toBe('/states')
   expect(href('Atlas')).toBe('/')
   // Change takes no year, and the default question needs no naming.
   expect(href('Change')).toBe('/change')
@@ -629,8 +621,15 @@ test('a link to a question with no 2024 answers says so, with the way to them (A
   expect(calls.some((url) => /(EARLY|MIDDLE)\/(Y1|Y2|MY)\/|aggregate/.test(url))).toBe(false)
 })
 
-test('from a question the Atlas has no answers to, its nav link stays plain (ADR-0037)', async () => {
-  mockFetch(threeYears)
+test('from a question with no 2024 answers, the Atlas’s and US States’ nav links stay plain (ADR-0037, ADR-0040)', async () => {
+  // The United States answered it, in 2023.
+  mockFetch({
+    ...threeYears,
+    '/data/v1/EARLY/Y1/mean_by-country_code.json': testResponse(
+      [testRow({ group: { country_code: 22 }, estimate: 7 })],
+      { outcome: 'EARLY' },
+    ),
+  })
   await renderAt('/segments?outcome=EARLY')
   await screen.findByRole('button', { name: 'Question: Asked early — change' })
   const nav = screen.getByRole('navigation', { name: 'Main' })
@@ -639,6 +638,7 @@ test('from a question the Atlas has no answers to, its nav link stays plain (ADR
     '/segments?outcome=EARLY',
   )
   expect(within(nav).getByRole('link', { name: 'Atlas' })).toHaveAttribute('href', '/')
+  expect(within(nav).getByRole('link', { name: 'US States' })).toHaveAttribute('href', '/states')
 })
 
 test('an old link to another year opens 2024 and says so; one to 2024 opens it in silence (ADR-0037)', async () => {
@@ -1034,7 +1034,7 @@ test('a screening flag: its link counts its two questions, its line names a shar
   ).toBeInTheDocument()
 })
 
-test('the chart header: a heading — question, one line, the links beside the title — and a row with Show and the key (ADR-0029, ADR-0038)', async () => {
+test('the chart header: a heading — question, one line, Download beside the title — and a row with Show and the key (ADR-0029, ADR-0038)', async () => {
   mockFetch(staticTier)
   const router = await renderAt('/')
   // The line says what is drawn and when; the whole state is announced.
@@ -1046,16 +1046,13 @@ test('the chart header: a heading — question, one line, the links beside the t
   // The key: the mark and its interval, by name.
   expect(within(figure).getByText('mean')).toBeInTheDocument()
   expect(within(figure).getByText('95% CI')).toBeInTheDocument()
-  // The toolbar: the page's display control and the key; the two links
-  // are beside the title.
+  // The toolbar: the page's display control and the key; Download is
+  // beside the title, alone (ADR-0039).
   const toolbar = figure.querySelector('[data-toolbar]') as HTMLElement
   const beside = figure.querySelector('[data-beside]') as HTMLElement
   expect(within(toolbar).getByRole('group', { name: 'Show' })).toBeInTheDocument()
   expect(within(toolbar).getByText('mean')).toBeInTheDocument()
-  expect(within(beside).getByRole('link', { name: 'How to read this chart' })).toHaveAttribute(
-    'href',
-    '/methods#how-to-read-the-charts',
-  )
+  expect(within(figure).queryByRole('link', { name: /How to read/ })).toBeNull()
   // One "Download" (F17): closed, then CSV and PNG. The CSV is built
   // from the chart's own rows on every tier (G8), so both are buttons.
   const download = within(beside).getByRole('button', { name: 'Download' })
@@ -1128,10 +1125,10 @@ test('on a phone: the question, then one line with Options; the sheet holds Show
   expect(screen.queryByText(/More options/)).toBeNull()
   expect(barLabels()).toEqual(['Question'])
   // The chart's header holds no toolbar row on a phone (G3): its controls
-  // and its links wait in the sheet, its key reads with the column labels.
+  // and its downloads wait in the sheet, its key reads with the column labels.
   const figure = screen.getByRole('figure')
   expect(figure.querySelector('[data-toolbar]')).toBeNull()
-  expect(within(figure).queryByRole('link', { name: 'How to read this chart' })).toBeNull()
+  expect(within(figure).queryByRole('button', { name: 'Download' })).toBeNull()
   // One line says how the chart is drawn, in the controls' words.
   expect(screen.getByText('Mean · all countries · highest first')).toBeInTheDocument()
   const options = screen.getByRole('button', { name: 'Options' })
@@ -1145,8 +1142,8 @@ test('on a phone: the question, then one line with Options; the sheet holds Show
   // Show, then Countries, in place (no popover).
   expect(within(sheet).getByRole('radio', { name: 'All countries' })).toBeChecked()
   expect(sheet.querySelector('details')).toBeNull()
-  // At its foot, the chart's links (G3).
-  expect(within(sheet).getByRole('link', { name: 'How to read this chart' })).toBeInTheDocument()
+  // At its foot, the chart's downloads (G3), and nothing else (ADR-0039).
+  expect(within(sheet).queryByRole('link')).toBeNull()
   expect(within(sheet).getByRole('button', { name: 'Download CSV' })).toBeInTheDocument()
   expect(within(sheet).getByRole('button', { name: 'Download PNG' })).toBeInTheDocument()
   // Escape closes it; focus returns to Options.

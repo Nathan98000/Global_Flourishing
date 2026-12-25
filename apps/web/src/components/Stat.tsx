@@ -1,23 +1,31 @@
 // One estimate with everything it must never appear without (CLAUDE.md):
-// the CI and the unweighted n. The weighting is said in words by the
-// figure's footnote, never as a weight code (the tooltips dropped the
-// codes in the 24 Sept review; the header line follows).
+// the CI and the unweighted n, in the hover cards' words ("95% CI: [X,
+// Y]"; a share's n is the people who gave its answer — ADR-0022). No
+// weight code: the tooltips dropped those in the 24 Sept review, and this
+// line followed.
 
 import type { EstimateRow } from '../api/types'
-import { people } from '../charts/theme'
+import { sizeLine } from '../charts/theme'
 import { ciLabel, formatCI, formatEstimate } from '../format'
+import { lowerFirst } from '../labels'
 import styles from './Stat.module.css'
 
 export function Stat({ row }: { row: EstimateRow }) {
+  const size = sizeLine(row)
   return (
     <span className={styles.stat}>
       <strong className={styles.estimate}>{formatEstimate(row.estimate, row.stat)}</strong>
-      {row.ci_lo !== null && row.ci_hi !== null && (
-        <span className={styles.ci}>
-          {formatCI(row)} <span className={styles.dim}>({ciLabel(row.ci_level)})</span>
-        </span>
-      )}
-      <span className={styles.meta}>based on {people(row.n)}</span>
+      <span className={styles.meta}>
+        {row.ci_lo !== null && row.ci_hi !== null && (
+          <>
+            <span className={styles.whole}>
+              {ciLabel(row.ci_level)}: {formatCI(row)}
+            </span>
+            {size && ' · '}
+          </>
+        )}
+        {size && <span className={styles.whole}>{lowerFirst(size)}</span>}
+      </span>
     </span>
   )
 }

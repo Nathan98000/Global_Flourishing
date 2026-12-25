@@ -5,12 +5,12 @@
 // holds on a wider screen (Show, Countries, the page's own controls).
 // The sheet is a modal dialog: focus moves into it, Tab stays inside,
 // Escape and "Done" close it, and focus returns to Options. At its foot
-// sit the page's chart's "How to read this chart" and its downloads,
-// which leave the chart's header on a phone (G3, ChartActions.tsx).
+// sit the page's chart's downloads, which leave the chart's header on a
+// phone (G3, ChartActions.tsx).
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useSheetChartActions } from '../../charts/ChartActions'
-import { HowToRead, NO_PICTURE, downloadCsv } from '../../charts/ChartFigure'
+import { NO_PICTURE, downloadCsv } from '../../charts/ChartFigure'
 import styles from './OptionsSheet.module.css'
 
 export function OptionsSheet({
@@ -127,7 +127,6 @@ export function OptionsSheet({
               {children}
               {chartActions && (
                 <div className={styles.chartActions}>
-                  <HowToRead />
                   <span className={styles.downloads}>
                     Download
                     {chartActions.current.csv && (

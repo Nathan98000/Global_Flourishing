@@ -10,6 +10,6 @@ we ship directly.
 | **Source Serif 4** (Adobe / Frank Grießhammer) | Two self-hosted static latin-subset WOFF2 files (400, 600) in `apps/web/public/fonts/` — no font CDN request at runtime | [SIL OFL 1.1](../apps/web/public/fonts/OFL.txt) (copy ships beside the fonts) |
 | **US Census Bureau** state geometries (via `us-atlas` 3.0.1, © 2013–2019 Michael Bostock) | The 1:10m states topology, bundled as a lazy chunk for the US States map view | Geometry public domain; the us-atlas build [ISC](https://github.com/topojson/us-atlas/blob/main/LICENSE) |
 
-Data citation lives in the app footer and `README.md` (Global Flourishing
-Study, DOI 10.17605/OSF.IO/3JTZ8) — it is a data-use term, not a licence
-notice, so it is not restated here.
+Data citation lives on the app's Methods page, on every downloaded PNG and
+in `README.md` (Global Flourishing Study, DOI 10.17605/OSF.IO/3JTZ8) — it
+is a data-use term, not a licence notice, so it is not restated here.

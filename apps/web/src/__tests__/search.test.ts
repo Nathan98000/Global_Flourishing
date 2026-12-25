@@ -384,29 +384,33 @@ describe('what-matters order (ADR-0029)', () => {
 })
 
 describe('states search (Phase 5)', () => {
-  test('defaults are the index on the chart at 2023, nothing in the URL (ADR-0030)', () => {
+  test('defaults are the index on the chart, from 2024, nothing in the URL (ADR-0030, ADR-0040)', () => {
     const search = parseStatesSearch({})
     expect(search.outcome).toBe('sfi')
-    expect(search.wave).toBe('Y1')
+    expect('wave' in search).toBe(false)
     expect(search.view).toBe('bars')
     expect(stringifySearch(statesSearchParams(search))).toBe('')
     expect(statesRequest(search, sfiVariable)).toEqual({
       outcome: 'sfi',
-      wave: 'Y1',
+      wave: 'Y2',
       stat: 'mean',
     })
   })
 
-  test("an old link's adj=true opens the same page without it, and no notice (ADR-0034)", () => {
-    for (const wave of ['Y1', 'Y2'] as const) {
-      const search = parseStatesSearch(parseSearchString(`?wave=${wave}&adj=true&view=map`))
-      expect(search).toMatchObject({ wave, view: 'map', invalid: undefined })
-      expect(search).not.toHaveProperty('adj')
-      expect(stringifySearch(statesSearchParams(search))).toBe(
-        wave === 'Y1' ? '?view=map' : '?wave=Y2&view=map',
-      )
-      expect(statesRequest(search, sfiVariable)).toEqual({ outcome: 'sfi', wave, stat: 'mean' })
+  test('the URL names no year (ADR-0040): an old wave=Y2 is dropped in silence, another year reported', () => {
+    const search = parseStatesSearch(parseSearchString('?outcome=HAPPY&wave=Y2'))
+    expect(search.invalid).toBeUndefined()
+    expect(stringifySearch(statesSearchParams(search))).toBe('?outcome=HAPPY')
+    for (const wave of ['Y1', 'MY']) {
+      expect(parseStatesSearch(parseSearchString(`?wave=${wave}`)).invalid).toEqual(['wave'])
     }
+  })
+
+  test("an old link's adj=true opens the same page without it, and no notice (ADR-0034)", () => {
+    const search = parseStatesSearch(parseSearchString('?wave=Y2&adj=true&view=map'))
+    expect(search).toMatchObject({ view: 'map', invalid: undefined })
+    expect(search).not.toHaveProperty('adj')
+    expect(stringifySearch(statesSearchParams(search))).toBe('?view=map')
     expect(parseStatesSearch({ view: 'globe' }).invalid).toEqual(['view'])
   })
 

@@ -1,10 +1,9 @@
 // A phone page's chart actions in its Options sheet (G3): on a phone the
-// chart's "How to read this chart" and its downloads leave the chart's
-// header — a row of their own above the chart — for the page's Options
-// sheet, so the chart starts higher. The shell provides one slot per
+// chart's downloads leave the chart's header — a row of their own above
+// the chart — for the page's Options sheet, so the chart starts higher. The shell provides one slot per
 // page; a page's Options sheet takes its place in it, and the page's
 // first ChartFigure hands it its actions. A figure on a page without a
-// sheet (or not the page's first) keeps its links in its header.
+// sheet (or not the page's first) keeps its downloads in its header.
 
 import {
   createContext,
@@ -58,7 +57,7 @@ export function ChartActionsProvider({ children }: { children: ReactNode }) {
   return <SlotContext.Provider value={slot}>{children}</SlotContext.Provider>
 }
 
-/** For a ChartFigure: whether its links belong to the page's sheet (it is
+/** For a ChartFigure: whether its downloads belong to the page's sheet (it is
  * the page's first figure and the page has a sheet); its actions are
  * registered either way. */
 export function useChartActionsInSheet(actions: MutableRefObject<ChartActions>): boolean {

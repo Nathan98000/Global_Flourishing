@@ -1,6 +1,5 @@
 // The chart's header (G4): the title and subtitle at full width, then one
-// toolbar row — the page's controls, then the key, how to read the chart
-// and the downloads.
+// toolbar row — the page's controls, then the key and the downloads.
 
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -14,7 +13,7 @@ function follows(a: Element, b: Element): boolean {
 }
 
 describe('ChartFigure header', () => {
-  test('title, then the toolbar row (controls, key, links)', () => {
+  test('title, then the toolbar row (controls, key, Download)', () => {
     render(
       <ChartFigure
         title="Life evaluation today and Feelings about household income"
@@ -29,14 +28,14 @@ describe('ChartFigure header', () => {
     const title = screen.getByText(/Life evaluation today and/)
     const control = screen.getByRole('button', { name: 'Straight-line' })
     const key = screen.getByText('mean')
-    const howTo = screen.getByRole('link', { name: 'How to read this chart' })
     const download = screen.getByRole('button', { name: /Download/ })
     // The title is not inside the toolbar's row: nothing sits beside it.
     expect(title.closest('[data-toolbar]')).toBeNull()
     expect(follows(title, control)).toBe(true)
     expect(follows(control, key)).toBe(true)
-    expect(follows(key, howTo)).toBe(true)
-    expect(follows(howTo, download)).toBe(true)
+    expect(follows(key, download)).toBe(true)
+    // No link to how to read it (ADR-0039).
+    expect(screen.queryByRole('link')).toBeNull()
   })
 })
 
@@ -56,7 +55,7 @@ describe('a chart header set as a heading (ADR-0038)', () => {
       </ChartFigure>,
     )
 
-  test('title, question, subtitle; the links and the key beside them, no row between', () => {
+  test('title, question, subtitle; Download and the key beside them, no row between', () => {
     heading()
     const title = screen.getByRole('heading', { name: 'Days exercised last week' })
     const question = screen.getByText('On how many days did you exercise?')
@@ -65,7 +64,6 @@ describe('a chart header set as a heading (ADR-0038)', () => {
     expect(follows(question, subtitle)).toBe(true)
     expect(document.querySelector('[data-toolbar]')).toBeNull()
     const beside = document.querySelector('[data-beside]') as HTMLElement
-    expect(beside).toContainElement(screen.getByRole('link', { name: 'How to read this chart' }))
     expect(beside).toContainElement(screen.getByRole('button', { name: 'Download' }))
     expect(beside).toContainElement(screen.getByText('mean change'))
     // Named by its title and subtitle, not the question between them.

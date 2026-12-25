@@ -3,14 +3,14 @@
 // every year, on a year it was asked.
 
 import type { VariableSummary } from '../api/types'
-import { ATLAS_WAVE } from './search'
+import { SHOWN_WAVE } from './search'
 
 export function chartLink(variable: Pick<VariableSummary, 'name' | 'waves_available'>): {
   to: '/' | '/segments'
   search: { outcome: string; wave?: string }
 } {
   const [first] = variable.waves_available
-  return first === undefined || variable.waves_available.includes(ATLAS_WAVE)
+  return first === undefined || variable.waves_available.includes(SHOWN_WAVE)
     ? { to: '/', search: { outcome: variable.name } }
     : { to: '/segments', search: { outcome: variable.name, wave: first } }
 }

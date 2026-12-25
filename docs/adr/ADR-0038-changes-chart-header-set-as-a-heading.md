@@ -21,9 +21,9 @@ page, and the question's link often fell on a line of its own.
 1. **Three levels down the left**: the title; the question in the reading
    serif (16.5px; 15px on a phone) with its link; one 13px line on what
    is drawn.
-2. **The right edge holds the rest**: "How to read this chart" and
-   "Download" level with the title, the key level with the last line,
-   over the chart it reads. With a choice of answer ("Showing % who
+2. **The right edge holds the rest**: "How to read this chart" (removed
+   everywhere the same day, ADR-0039) and "Download" level with the
+   title, the key level with the last line, over the chart it reads. With a choice of answer ("Showing % who
    said") the key shares that control's row.
 3. **The line says only what is drawn**: "Mean change, 0–7 scale · 2023 →
    2024 · a rise is better". The lede says these are the same people, the

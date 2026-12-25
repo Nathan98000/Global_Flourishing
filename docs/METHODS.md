@@ -26,12 +26,12 @@ see [Verified against R](#verified-against-r) below).
   reverse it, lowest first. Nothing is ever ordered A–Z.
 - **The toolbar** under each chart's title holds how the chart is
   drawn — a mean, a median or every answer, or the method of a
-  correlation — with the key, a link back to this section and
-  **Download**. On a phone the toolbar's controls and links sit in the
-  **Options** sheet, and the key on the row of labels over the chart.
+  correlation — with the key and **Download**. On a phone the toolbar's
+  controls and Download sit in the **Options** sheet, and the key on the
+  row of labels over the chart.
   What is shown (the question, the year, the countries) sits in the
-  question bar above the chart. The Atlas shows 2024 only; Segments has
-  every year.
+  question bar above the chart. The Atlas and US States show 2024 only;
+  Segments has every year.
 - **Hover over** (or tap) any dot, bar, state or cell for its card: what
   it is, its value in words (a mean, a median or a share), its CI
   written as `95% CI: [low, high]`, and how many people in the sample it
@@ -245,7 +245,7 @@ protects the reader instead:
   cannot put a country at the top.
 - **Every US state stands on its own.** The release pools its 13
   smallest states into four groups; the US States page shows each one
-  separately, so North Dakota's figure rests on its own 59 to 75 people
+  separately, so North Dakota's figure rests on its own 59 people
   and carries a wide interval, rather than borrowing its neighbours'
   answers ([ADR-0028](adr/ADR-0028-every-state-on-its-own.md)).
 
@@ -718,6 +718,6 @@ Global Flourishing Study, Waves 1–2 (2023–2024), with the midyear survey.
 Center for Open Science / Gallup / Harvard Human Flourishing Program /
 Baylor Institute for Global Human Flourishing.
 <https://doi.org/10.17605/OSF.IO/3JTZ8>. Study profile: VanderWeele et
-al., *Nature Mental Health* (2025). The app displays the exact data
-version (from `data/manifest.json`) in its footer; this repository
+al., *Nature Mental Health* (2025). Every CSV names the exact data
+version (from `data/manifest.json`) in its header; this repository
 contains no microdata, and the app serves aggregates only.

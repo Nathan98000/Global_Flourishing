@@ -1,7 +1,7 @@
 /* The chart block (§5): no card — a hairline rule and space separate it
    from the controls. The header runs down the column (G4): the title
    and subtitle at full width, then one toolbar row — how it's drawn on
-   the left; the key, how to read it and the downloads on the right. */
+   the left; the key and the downloads on the right. */
 .figure {
   position: relative;
   margin: 0;
@@ -40,7 +40,7 @@
 }
 
 /* Set as a heading (ADR-0038): the title, the question and a line on
-   what is drawn down the left; at their right, the links level with the
+   what is drawn down the left; at their right, Download level with the
    title and the key on the last line, over the chart it reads. */
 .figure[data-heading] {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -76,17 +76,17 @@
   flex-direction: column;
   align-items: flex-end;
   justify-content: space-between;
-  /* 13px links on the 28px title's baseline. */
+  /* A 13px label on the 28px title's baseline. */
   padding-top: 9px;
   margin-bottom: var(--space-3);
   color: var(--ink-secondary);
   font-size: var(--text-sm);
 }
 
-/* How it's drawn on the left, the key and the links on the right; a row
+/* How it's drawn on the left, the key and Download on the right; a row
    too full wraps, the right-hand group keeping to the right edge. All
    on the controls' own line: a note wrapped under them (the Atlas's
-   "Median — needs the live data service.") leaves the key and links
+   "Median — needs the live data service.") leaves the key and Download
    beside the options, not halfway down to it. */
 .toolbar {
   display: flex;
@@ -117,14 +117,7 @@
   font-size: var(--text-sm);
 }
 
-.links {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  white-space: nowrap;
-}
-
-/* 13px text links (§6), whether a real link or a button. */
+/* A 13px text button (§6). */
 .action {
   display: inline-flex;
   align-items: center;

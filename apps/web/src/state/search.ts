@@ -179,9 +179,9 @@ export interface AtlasSearch {
   invalidRaw?: RawParams
 }
 
-/** The one year the Atlas shows, 2024 (ADR-0037): its page has no Year
- * control and its URL names no year. */
-export const ATLAS_WAVE: Wave = 'Y2'
+/** The one year the Atlas (ADR-0037) and US States (ADR-0040) show, 2024:
+ * those pages have no Year control and their URLs name no year. */
+export const SHOWN_WAVE: Wave = 'Y2'
 
 export const ATLAS_DEFAULTS = {
   outcome: 'sfi',
@@ -193,7 +193,7 @@ export function parseAtlasSearch(raw: Raw): AtlasSearch {
   const collect = new Collector()
   // An old link's year: 2024 is what the page shows, so it is dropped in
   // silence; any other is reported (ADR-0037).
-  collect.take('wave', raw, parseEnum(ATLAS_WAVE), ATLAS_WAVE)
+  collect.take('wave', raw, parseEnum(SHOWN_WAVE), SHOWN_WAVE)
   // Optional keys are set explicitly (undefined when absent or invalid):
   // the router merges re-parsed state over the raw input, and only a
   // present-but-undefined key overrides a rejected raw value there.
@@ -232,7 +232,7 @@ export function atlasSearchParams(search: Partial<AtlasSearch>): Record<string, 
 export function atlasRequest(
   search: Pick<AtlasSearch, 'outcome' | 'stat'>,
   variable: VariableSummary | undefined,
-  wave: Wave = ATLAS_WAVE,
+  wave: Wave = SHOWN_WAVE,
 ): AggregateRequest {
   const stat = search.stat ?? (variable?.default_stat as Stat | undefined) ?? 'mean'
   return {
@@ -618,7 +618,6 @@ export function whatMattersRequest(
 export interface StatesSearch {
   outcome: string
   topic?: string
-  wave: Wave
   stat?: Stat
   view: 'map' | 'bars'
   /** Always by value (an old link's `name` reads so too, ADR-0029). */
@@ -636,18 +635,17 @@ export interface StatesSearch {
  * notice: it shows the same states' numbers (ADR-0034). */
 export const STATES_DEFAULTS = {
   outcome: 'sfi',
-  wave: 'Y1' as Wave,
   view: 'bars' as const,
   sort: 'estimate' as const,
 }
 
 export function parseStatesSearch(raw: Raw): StatesSearch {
   const collect = new Collector()
-  const wave = collect.take('wave', raw, parseWave, STATES_DEFAULTS.wave)
+  // As on the Atlas: 2024 in silence, any other year reported (ADR-0040).
+  collect.take('wave', raw, parseEnum(SHOWN_WAVE), SHOWN_WAVE)
   const search: StatesSearch = {
     outcome: collect.take('outcome', raw, parseName, STATES_DEFAULTS.outcome),
     topic: collect.take('topic', raw, parseName, undefined),
-    wave,
     stat: collect.take('stat', raw, parseStat, undefined),
     view: collect.take('view', raw, parseEnum('map', 'bars'), STATES_DEFAULTS.view),
     sort: collect.take('sort', raw, parseOrder('estimate', 'estimate'), STATES_DEFAULTS.sort),
@@ -664,7 +662,6 @@ export function statesSearchParams(search: Partial<StatesSearch>): Record<string
     {
       outcome: search.outcome === STATES_DEFAULTS.outcome ? undefined : search.outcome,
       topic: search.topic,
-      wave: search.wave === STATES_DEFAULTS.wave ? undefined : search.wave,
       stat: search.stat,
       view: search.view === STATES_DEFAULTS.view ? undefined : search.view,
       sort: search.sort === STATES_DEFAULTS.sort ? undefined : search.sort,
@@ -681,7 +678,7 @@ export function statesRequest(
 ): StatesRequest {
   return {
     outcome: search.outcome,
-    wave: search.wave,
+    wave: SHOWN_WAVE,
     stat: search.stat ?? (variable?.default_stat as Stat | undefined) ?? 'mean',
   }
 }
