@@ -37,7 +37,7 @@ import { PagePlaceholder } from '../components/PagePlaceholder'
 import { LoadingBlock } from '../components/Loading'
 import { InvalidParamsNotice } from '../components/Notice'
 import { OfflineLine } from '../components/StillWorks'
-import { WordingPanel } from '../components/WordingPanel'
+import { LeadLine, WordingPanel } from '../components/WordingPanel'
 import { OptionsSheet } from '../components/controls/OptionsSheet'
 import { QuestionPicker } from '../components/controls/QuestionPicker'
 import { RadioRow, type RadioOption } from '../components/controls/RadioRow'
@@ -58,6 +58,7 @@ import { NARROW_VIEWPORT, useMediaQuery } from '../useMediaQuery'
 import { WAVE_CHIPS, WAVE_TITLES } from '../waves'
 import {
   defaultSplitCountry,
+  importanceLine,
   itemLabel,
   matrixCountryOrder,
   matrixSteps,
@@ -212,6 +213,10 @@ export function WhatMattersView() {
   const itemDetail = useVariable(search.view === 'questions' && item ? item.name : null).data
     ?.detail
   const itemLevels = useMemo(() => outcomeLevels(itemDetail), [itemDetail])
+  // What the importance scale's ends mean: the first item's value labels
+  // (the seven share one scale), waited for with the estimates so the
+  // heading never grows a line over the chart.
+  const scale = useVariable(search.view !== 'questions' ? (ranking[0]?.name ?? null) : null)
 
   const metaData = meta.data?.meta
   const rankingAll = useMemo(
@@ -299,16 +304,15 @@ export function WhatMattersView() {
   const first = ranking[0]
   // The scale, said once (the columns drop "Importance:").
   const range = first && first.min !== null && first.max !== null ? `${first.min}–${first.max}` : ''
-  // Every subtitle in one order (H17): statistic and scale · year · place
-  // · order.
-  const importance = `How important${range ? `, ${range}` : ''}`
-  const sortedItem = ranking.find((entry) => entry.name === matrixSort)
-  const rankingSubtitle = stateLine(
-    importance,
-    MIDYEAR_TITLE,
-    'all countries',
-    sortedItem && `by “${itemLabel(sortedItem)}”, ${orderPhrase(dir)}`,
+  // The heading's two lines (ADR-0038): what was rated and how, then the
+  // statistic and when. The title names the place, the labels the order.
+  const importanceLead = first && (
+    <LeadLine>{importanceLine(ranking.length, first, scale.data?.detail)}</LeadLine>
   )
+  const importanceSubtitle = stateLine('Mean score', MIDYEAR_TITLE)
+  // A picture stands alone: the whole state, in every subtitle's order
+  // (H17) — statistic and scale · year · place · order.
+  const importance = `How important${range ? `, ${range}` : ''}`
   const withinPlace = splitCountry !== undefined ? countryName(splitCountry) : undefined
   const countryItemsSubtitle = stateLine(
     importance,
@@ -316,7 +320,6 @@ export function WhatMattersView() {
     withinPlace,
     'most important first',
   )
-  const splitSubtitle = stateLine(importance, MIDYEAR_TITLE, withinPlace)
   // The lede names the items from the catalog, in column order.
   const things = ranking.length === 1 ? 'one thing is' : `${countWord(ranking.length)} things are`
   const csvFor = (response: EstimateResponse, name: ExportName): CsvExport => ({
@@ -384,9 +387,9 @@ export function WhatMattersView() {
         : 'weighted share'
       : scaleSubtitle(item, itemStat, itemDetail)
     : null
-  const itemSubtitle = item ? stateLine(itemUnits, MIDYEAR_TITLE, orderPhrase(qdir)) : ''
-  // On a phone the summary line says the order (G3).
-  const itemNarrowSubtitle = item ? stateLine(itemUnits, MIDYEAR_TITLE) : ''
+  const itemSubtitle = item ? stateLine(itemUnits, MIDYEAR_TITLE) : ''
+  // The whole state, for the picture and the chart's spoken summary.
+  const itemFullSubtitle = item ? stateLine(itemSubtitle, orderPhrase(qdir)) : ''
   const itemResponse = itemQuery.results[0]?.response
   // The answer a share counts: in the chart's toolbar (`inline`), or in
   // the phone's options sheet (ADR-0029).
@@ -453,7 +456,7 @@ export function WhatMattersView() {
 
       {search.view === 'country' && ranking.length > 0 && (
         <>
-          {rankingQuery.isPending ? (
+          {rankingQuery.isPending || scale.isLoading ? (
             <LoadingBlock height={720} label="Loading estimates" />
           ) : rankingQuery.isError ? (
             offline(rankingQuery.error)
@@ -462,7 +465,9 @@ export function WhatMattersView() {
               title="What matters most, by country"
               // A grid drawn in HTML: the CSV, no PNG (H13).
               picture={false}
-              subtitle={rankingSubtitle}
+              heading
+              intro={importanceLead}
+              subtitle={importanceSubtitle}
               interactive
               ariaLabel={`${summarizeCells(
                 rankingOrdered,
@@ -472,7 +477,6 @@ export function WhatMattersView() {
               csv={csvFor(rankingResponse, rankingName)}
               exportName={rankingName}
               isRefreshing={rankingQuery.isPlaceholderData}
-              hint="Select a column’s label to sort by it, and again to reverse the order."
             >
               <ImportanceMatrix
                 label="What matters most, by country"
@@ -526,7 +530,7 @@ export function WhatMattersView() {
             </SelectField>
           </div>
           {noSplit ? (
-            rankingQuery.isPending ? (
+            rankingQuery.isPending || scale.isLoading ? (
               <LoadingBlock height={360} label="Loading estimates" />
             ) : rankingQuery.isError ? (
               offline(rankingQuery.error)
@@ -535,7 +539,10 @@ export function WhatMattersView() {
               first && (
                 <ChartFigure
                   title={`${countryName(splitCountry)}: what matters most`}
-                  subtitle={countryItemsSubtitle}
+                  heading
+                  intro={importanceLead}
+                  subtitle={importanceSubtitle}
+                  pictureSubtitle={countryItemsSubtitle}
                   ariaLabel={`${countryName(splitCountry)}: how important people rate ${count(ranking.length, 'item')}, most important first, ${MIDYEAR_TITLE}.${countryItemsSummary}`}
                   chartKey={
                     <ChartKey
@@ -566,7 +573,7 @@ export function WhatMattersView() {
                 </ChartFigure>
               )
             )
-          ) : splitQuery.isPending ? (
+          ) : splitQuery.isPending || scale.isLoading ? (
             <LoadingBlock height={520} label="Loading estimates" />
           ) : splitQuery.isError ? (
             offline(splitQuery.error)
@@ -578,7 +585,9 @@ export function WhatMattersView() {
                 // On a phone the grid holds its "N more →" button: a group,
                 // so assistive tech reaches it (H16).
                 interactive={narrow}
-                subtitle={splitSubtitle}
+                heading
+                intro={importanceLead}
+                subtitle={importanceSubtitle}
                 ariaLabel={`${summarizeCells(
                   splitOrdered,
                   (row) =>
@@ -639,20 +648,15 @@ export function WhatMattersView() {
           ) : itemResponse ? (
             <ChartFigure
               title={item.display_name}
+              heading
               subtitle={itemSubtitle}
-              narrowSubtitle={itemNarrowSubtitle}
+              pictureSubtitle={itemFullSubtitle}
               ariaLabel={summarizeExtremes(
                 itemRows,
                 served,
-                `${item.display_name} (${itemSubtitle}) by country.`,
+                `${item.display_name} (${itemFullSubtitle}) by country.`,
               )}
-              intro={
-                itemDetail && (
-                  <div className={styles.wording}>
-                    <WordingPanel detail={itemDetail} />
-                  </div>
-                )
-              }
+              intro={itemDetail && <WordingPanel detail={itemDetail} lead />}
               toolbar={narrow ? undefined : itemAnswer(true)}
               sortHead={
                 // The order is the value label's (ADR-0029), on `qdir`.
@@ -730,12 +734,15 @@ function count(n: number, one: string, many = `${one}s`): string {
 function TintLegend({
   steps,
   thinBelow,
+  sortable = false,
 }: {
   steps: Pick<NonNullable<ReturnType<typeof matrixSteps>>, 'lo' | 'hi' | 'cuts'> | undefined
   thinBelow?: number
+  /** The columns' labels sort: said at the row's right end, over them. */
+  sortable?: boolean
 }) {
   const edges = steps ? [steps.lo, ...steps.cuts, steps.hi] : []
-  return (
+  const key = (
     <span className={styles.legend}>
       <span className={styles.legendKey}>
         Lower
@@ -762,6 +769,16 @@ function TintLegend({
         )}
         {thinBelow !== undefined && ` · * ${thinKey(thinBelow)}`}
       </span>
+    </span>
+  )
+  return (
+    <span className={styles.legendBar}>
+      {key}
+      {sortable && (
+        <span className={styles.legend}>
+          Select a column’s label to sort by it, again to reverse.
+        </span>
+      )}
     </span>
   )
 }
@@ -813,7 +830,13 @@ function ImportanceMatrix({
   const tint = steps ? (value: number) => SEQUENTIAL_RAMP[steps.step(value)] as string : undefined
   return (
     <HeatTable
-      caption={<TintLegend steps={steps} thinBelow={keyThinBelow(onScreen, served.suppression)} />}
+      caption={
+        <TintLegend
+          steps={steps}
+          thinBelow={keyThinBelow(onScreen, served.suppression)}
+          sortable={onSort !== undefined}
+        />
+      }
       label={label}
       corner={corner}
       rows={rowOrder.map((value) => ({

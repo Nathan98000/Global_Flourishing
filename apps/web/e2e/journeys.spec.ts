@@ -61,13 +61,9 @@ test('1 — Atlas: 2024 alone; change the question through the picker and the or
 }) => {
   await page.goto('/')
   await expect(caption(page).getByText('Secure Flourishing Index', { exact: true })).toBeVisible()
-  // The subtitle carries the rest, the year among it (§7) — 2024, the
+  // One line says what is drawn and the year (ADR-0038) — 2024, the
   // page's one year: there is no Year to choose (ADR-0037).
-  await expect(
-    caption(page).getByText('Mean score, 0–10 · 2024 · all countries · highest first', {
-      exact: true,
-    }),
-  ).toBeVisible()
+  await expect(caption(page).getByText('Mean score, 0–10 · 2024', { exact: true })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Year' })).toHaveCount(0)
 
   // One question picker (ADR-0029): the question bar's button opens the
@@ -83,7 +79,7 @@ test('1 — Atlas: 2024 alone; change the question through the picker and the or
   await expect(page.getByRole('button', { name: 'Question: Happiness — change' })).toBeVisible()
   await page.getByRole('button', { name: 'Sort: Mean, highest first' }).click()
   await expect(caption(page).getByText('Happiness', { exact: true })).toBeVisible()
-  await expect(caption(page).getByText(/· 2024 .*· lowest first$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sort: Mean, lowest first' })).toBeVisible()
 
   const shared = page.url()
   expect(shared).toContain('outcome=HAPPY')
@@ -92,21 +88,21 @@ test('1 — Atlas: 2024 alone; change the question through the picker and the or
   // Reload reproduces the view…
   await page.reload()
   await expect(caption(page).getByText('Happiness', { exact: true })).toBeVisible()
-  await expect(caption(page).getByText(/· 2024 .*· lowest first$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sort: Mean, lowest first' })).toBeVisible()
 
   // …and so does pasting the URL into a fresh browser context.
   const context = await browser.newContext()
   const second = await context.newPage()
   await second.goto(shared)
   await expect(caption(second).getByText('Happiness', { exact: true })).toBeVisible()
-  await expect(caption(second).getByText(/· 2024 .*· lowest first$/)).toBeVisible()
+  await expect(second.getByRole('button', { name: 'Sort: Mean, lowest first' })).toBeVisible()
   // The address bar stays canonical: defaults never reach the URL (§2.2).
   await expect(second).toHaveURL(/\?outcome=HAPPY&dir=asc$/)
   await context.close()
 
   // Back returns to the previous state (the URL is the state).
   await page.goBack()
-  await expect(caption(page).getByText(/· 2024 .*· highest first$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sort: Mean, highest first' })).toBeVisible()
   await expect(caption(page).getByText('Happiness', { exact: true })).toBeVisible()
 
   // A control moved: the URL changes, the page stays put (ADR-0016) — and
@@ -330,12 +326,12 @@ test('6 — with the API blocked at the network level, the Atlas, Change and US 
   )
   await expect(page.getByText(/Some views need the live data service/)).toHaveCount(0)
   await expect(page.getByText(/filters (and medians )?are unavailable/)).toHaveCount(0)
-  // Median keeps its own reason, in its line held from the first failed
-  // check — the chart drawn meanwhile does not move down for it.
+  // Median keeps its own reason, beside its options — the chart drawn
+  // before it came does not move down for it.
   await expect(page.getByText('Median — needs the live data service.')).toBeVisible()
   expect(await page.evaluate<number>('window.__layoutShift')).toBeLessThan(0.1)
-  // That line moves nothing sideways: "Show" and the reason start at the
-  // toolbar's left edge, and the links stay level with the options.
+  // "Show" starts at the toolbar's left edge, its reason on the same
+  // line, the key level with both; the links are level with the title.
   const toolbar = page.locator('[data-toolbar]')
   const box = async (locator: Locator) => {
     const found = await locator.boundingBox()
@@ -345,10 +341,13 @@ test('6 — with the API blocked at the network level, the Atlas, Change and US 
   const edge = (await box(toolbar)).left
   const show = await box(toolbar.locator('fieldset > span').first())
   const reason = await box(page.getByText('Median — needs the live data service.'))
-  const links = await box(toolbar.getByRole('link', { name: 'How to read this chart' }))
+  const key = await box(toolbar.getByText('mean', { exact: true }))
+  const links = await box(page.getByRole('link', { name: 'How to read this chart' }))
+  const title = await box(caption(page).getByRole('heading'))
   expect(Math.abs(show.left - edge)).toBeLessThan(1)
-  expect(Math.abs(reason.left - edge)).toBeLessThan(1)
-  expect(Math.abs(links.middle - show.middle)).toBeLessThan(2)
+  expect(Math.abs(reason.middle - show.middle)).toBeLessThan(2)
+  expect(Math.abs(key.middle - show.middle)).toBeLessThan(2)
+  expect(Math.abs(links.middle - title.middle)).toBeLessThan(6)
 
   // A median link offline shows the mean, says why, and blames no one:
   // Median is unavailable, with its reason in view.
@@ -489,7 +488,20 @@ test('8 — What Matters with a combined-midyear country: one view at a time —
   await expect(
     caption(page).getByText('What matters most, by country', { exact: true }),
   ).toBeVisible()
-  await expect(caption(page).getByText(/Midyear survey, Nov 2023–Dec 2024/)).toBeVisible()
+  // Its heading (ADR-0038): what was rated, then the statistic and when;
+  // the links level with the title.
+  await expect(caption(page).getByText(/^One thing, rated from 0/)).toBeVisible()
+  await expect(
+    caption(page).getByText('Mean score · Midyear survey, Nov 2023–Dec 2024', { exact: true }),
+  ).toBeVisible()
+  const middle = async (locator: Locator) => {
+    const box = await locator.boundingBox()
+    if (!box) throw new Error('not drawn')
+    return box.y + box.height / 2
+  }
+  const title = await middle(caption(page).getByRole('heading'))
+  const links = await middle(page.getByRole('link', { name: 'How to read this chart' }))
+  expect(Math.abs(links - title)).toBeLessThan(6)
   const matrix = page.getByRole('group', {
     name: /How important people rate 1 item in each of 2 countries, as a matrix/,
   })

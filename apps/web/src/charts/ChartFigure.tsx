@@ -15,8 +15,8 @@
 // key joins the column labels' row, and the subtitle leaves to the
 // summary line what it already says.
 //
-// Change's header is set as a heading instead (`heading`, ADR-0038): the
-// title, the question in the reading serif, one short line on what is
+// Change's, the Atlas's and What Matters' headers are set as a heading
+// instead (`heading`, ADR-0038): the title, the question in the reading serif, one short line on what is
 // drawn; the links level with the title and the key at that line's right
 // end, right over the chart.
 
@@ -36,6 +36,12 @@ const HEAD_GAP = 12
 /** A subtitle starts with a capital, whatever clause leads it. */
 export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** A heading's line is balanced over a phone's two: the dot between two
+ * clauses ends the first, never starts the second. */
+function dotsEndLines(text: string): string {
+  return text.replaceAll(' · ', '\u00a0· ')
 }
 
 export type CsvExport =
@@ -325,7 +331,7 @@ export function ChartFigure({
         {heading && intro}
         {shownSubtitle && (
           <span id={`${id}-subtitle`} className={styles.subtitle}>
-            {capitalize(shownSubtitle)}
+            {heading ? dotsEndLines(capitalize(shownSubtitle)) : capitalize(shownSubtitle)}
           </span>
         )}
       </figcaption>

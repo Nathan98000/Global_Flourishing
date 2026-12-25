@@ -180,6 +180,17 @@
   color: var(--ink-secondary);
 }
 
+/* The matrix's key and, at the row's right end over the columns it
+   works, how to sort them; on a phone the one under the other. */
+.legendBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+  margin-bottom: var(--space-3);
+}
+
 /* The diverging key (Correlates): its entries side by side, wrapping
    between entries, never inside the swatch run. */
 .legendRow {

@@ -18,13 +18,15 @@
       crossorigin
     />
     <!-- Boot data races the JS parse instead of waiting behind it: the
-         static tier's catalog files plus the default Atlas view.
+         static tier's catalog files plus the default Atlas view: its
+         estimates, and the question over them, so neither moves the other.
          `crossorigin` matches fetch()'s own request (CORS mode, same-origin
          credentials): without it Chrome drops each preload and downloads
          the file again (H7). -->
     <link rel="preload" href="/data/meta.json" as="fetch" crossorigin />
     <link rel="preload" href="/data/variables.json" as="fetch" crossorigin />
     <link rel="preload" href="/data/v1/sfi/Y2/mean_by-country_code.json" as="fetch" crossorigin />
+    <link rel="preload" href="/data/v1/sfi/variable.json" as="fetch" crossorigin />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Flourish Atlas" />
     <meta

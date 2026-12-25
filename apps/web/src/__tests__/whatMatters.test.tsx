@@ -7,7 +7,7 @@ import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { resetNegativePathCache } from '../api/staticFirst'
-import type { ApiHealth, VariableSummary } from '../api/types'
+import type { ApiHealth, VariableDetail, VariableSummary } from '../api/types'
 import { SEQUENTIAL_RAMP } from '../charts/theme'
 import { tintInk } from '../charts/HeatTable'
 import { createAppRouter } from '../router'
@@ -16,6 +16,7 @@ import { barLabels } from '../test-utils/bar'
 import { IMPORTANCE_ITEMS, splitMidyear } from '../topics'
 import {
   defaultSplitCountry,
+  importanceLine,
   itemLabel,
   matrixCountryOrder,
   matrixSteps,
@@ -388,6 +389,43 @@ describe('the midyear family from the catalog', () => {
   })
 })
 
+describe('the importance charts’ sentence', () => {
+  const answer = (code: number, label: string) => ({
+    code,
+    label,
+    wave: null,
+    country_code: null,
+    is_nonresponse: false,
+  })
+  const detail: VariableDetail = {
+    ...money,
+    value_labels: [
+      answer(0, 'Not at all important'),
+      answer(5, ''),
+      answer(10, 'Extremely important'),
+    ],
+    missingness: [],
+    scoring: null,
+    components: [],
+  }
+
+  test('counts the items and says what the scale’s ends mean, in the server’s words', () => {
+    expect(importanceLine(7, money, detail)).toBe(
+      'Seven things, each rated from 0 (not at all important) to 10 (extremely important).',
+    )
+    expect(importanceLine(1, money, detail)).toBe(
+      'One thing, rated from 0 (not at all important) to 10 (extremely important).',
+    )
+  })
+
+  test('without labels, the numbers alone — never a word the server did not send', () => {
+    expect(importanceLine(7, money, undefined)).toBe('Seven things, each rated from 0 to 10.')
+    expect(
+      importanceLine(7, money, { ...detail, value_labels: [answer(0, 'Not at all important')] }),
+    ).toBe('Seven things, each rated from 0 (not at all important) to 10.')
+  })
+})
+
 describe('What Matters view', () => {
   test('the ranking by country as one matrix, alone on screen under the view switcher — no jargon', async () => {
     const calls = mockFetch(tier)
@@ -410,14 +448,21 @@ describe('What Matters view', () => {
         .map((th) => th.textContent),
     ).toEqual(['Country', 'Money\u00a0▼', 'Good relationships'])
     // One width for every column, the labels wrapping over it; the scale
-    // is said once, in the subtitle.
+    // is said once, in the heading (ADR-0038): what was rated, then the
+    // statistic and when — the order is the column's own ▼.
     expect(matrix).toHaveAttribute('data-fixed')
     expect(matrix.getAttribute('style')).toContain('--heat-column: 98px')
+    const figure = screen.getByRole('figure')
+    const lead = within(figure).getByText('Two things, each rated from 0 to 10.')
+    const line = within(figure).getByText('Mean score · Midyear survey, Nov 2023–Dec 2024')
+    expect(lead.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The links beside the title, no empty row of controls under it.
     expect(
-      screen.getByText(
-        'How important, 0–10 · Midyear survey, Nov 2023–Dec 2024 · all countries · by “Money”, highest first',
-      ),
+      within(figure.querySelector('[data-beside]') as HTMLElement).getByRole('button', {
+        name: 'Download',
+      }),
     ).toBeInTheDocument()
+    expect(figure.querySelector('[data-toolbar]')).toBeNull()
     // Highest first by the first column, the first item in the server's
     // order (ADR-0029).
     expect(
@@ -601,6 +646,17 @@ describe('What Matters view', () => {
     )
     expect(labels).toEqual(['Good relationships', 'Money'])
     expect(screen.getByText('United States: what matters most')).toBeInTheDocument()
+    // The same two lines under it, and the key beside them. Nothing to
+    // sort here, so nothing says how.
+    const figure = screen.getByRole('figure')
+    expect(within(figure).getByText('Two things, each rated from 0 to 10.')).toBeInTheDocument()
+    expect(
+      within(figure).getByText('Mean score · Midyear survey, Nov 2023–Dec 2024'),
+    ).toBeInTheDocument()
+    expect(
+      within(figure.querySelector('[data-beside]') as HTMLElement).getByText('mean'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/to sort by it/)).toBeNull()
     expect((screen.getByLabelText(/^Split by/) as HTMLSelectElement).value).toBe('none')
     // The by-country files answer it; no split is fetched.
     expect(calls.filter((url) => url.includes('/MY/mean_by-country_code.json')).length).toBe(2)

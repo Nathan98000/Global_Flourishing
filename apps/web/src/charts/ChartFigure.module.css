@@ -84,10 +84,10 @@
 }
 
 /* How it's drawn on the left, the key and the links on the right; a row
-   too full wraps, the right-hand group keeping to the right edge. */
-/* On the controls' own line: a note under them (the Atlas's "Median —
-   needs the live data service.") leaves the key and links beside the
-   options, not halfway down to it. */
+   too full wraps, the right-hand group keeping to the right edge. All
+   on the controls' own line: a note wrapped under them (the Atlas's
+   "Median — needs the live data service.") leaves the key and links
+   beside the options, not halfway down to it. */
 .toolbar {
   display: flex;
   flex-wrap: wrap;

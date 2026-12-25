@@ -81,6 +81,7 @@ describe('index.html (H7)', () => {
       '/data/meta.json',
       '/data/variables.json',
       '/data/v1/sfi/Y2/mean_by-country_code.json',
+      '/data/v1/sfi/variable.json',
     ])
     for (const link of preloads) expect(link.getAttribute('crossorigin')).toBe('')
   })

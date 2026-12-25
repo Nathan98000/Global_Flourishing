@@ -71,8 +71,9 @@
   outline-offset: -4px;
 }
 
-/* In a chart's toolbar (ADR-0029): the label beside the control, a
-   note on its own line under both, all from the toolbar's left edge. */
+/* In a chart's toolbar (ADR-0029): the label, the control and a note on
+   one line from the toolbar's left edge, so a note that comes late (the
+   Atlas's Median) moves nothing down; it wraps under when it must. */
 .inline {
   flex-direction: row;
   flex-wrap: wrap;
@@ -85,11 +86,8 @@
   color: var(--ink-secondary);
 }
 
-/* The note fills the line under the control but adds nothing to the
-   group's width: counted in, it widened the group past its options. */
 .inline > .note {
-  width: 0;
-  min-width: 100%;
+  max-width: none;
 }
 
 .inline select {

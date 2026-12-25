@@ -8,7 +8,7 @@ import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { resetNegativePathCache } from '../api/staticFirst'
-import type { ApiHealth, VariableDetail } from '../api/types'
+import type { ApiHealth, VariableDetail, VariableSummary } from '../api/types'
 import { tipText } from '../charts/theme'
 import { barLabels } from '../test-utils/bar'
 import { createAppRouter } from '../router'
@@ -271,11 +271,11 @@ test('a categorical question shows every answer, country by country, from its sh
       .getAllByRole('listitem')
       .map((item) => item.textContent),
   ).toEqual(['Weekly', 'Sometimes', 'Never'])
-  expect(
-    screen.getByText(
-      'Share giving each answer · 2024 · all countries · by “Weekly”, highest first',
-    ),
-  ).toBeInTheDocument()
+  // The line says what is drawn; the select beside Show, the order.
+  expect(screen.getByText('Share giving each answer · 2024')).toBeInTheDocument()
+  expect(screen.getByRole('status').textContent).toContain(
+    'share giving each answer · 2024 · all countries · by “Weekly”, highest first',
+  )
   const svg = figure.querySelector('svg') as SVGSVGElement
   expect(svg.querySelectorAll('g[aria-label="bar"] rect')).toHaveLength(6)
   expect(
@@ -993,41 +993,88 @@ test('unknown routes render the not-found page', async () => {
 
 // --- Visual-redesign behaviours (Sept 2026, §6/§8) ---
 
-test('the chart header: the state in the subtitle, the key, and a toolbar — Show, How to read this chart, one Download (ADR-0029)', async () => {
+test('a screening flag: its link counts its two questions, its line names a share, and no empty row of controls', async () => {
+  const flag: VariableSummary = {
+    ...sfiVariable,
+    name: 'phq2_positive',
+    display_name: 'Depression screening positive (PHQ-2)',
+    label: 'Screens positive when the two answers add up to 3 or more.',
+    scale_type: 'binary',
+    min: 0,
+    max: 1,
+    default_stat: 'proportion',
+  }
+  const part = (name: string) => ({ name, display_name: name, wording: null, value_labels: [] })
+  mockFetch({
+    ...staticTier,
+    '/data/variables.json': { variables: [sfiVariable, happyVariable, flag] },
+    '/data/v1/phq2_positive/variable.json': {
+      ...flag,
+      value_labels: [],
+      missingness: [],
+      scoring: null,
+      components: [part('DEPRESSED'), part('INTEREST')],
+    },
+    '/data/v1/phq2_positive/Y2/proportion_by-country_code.json': testResponse(
+      [testRow({ stat: 'proportion', level: 1, estimate: 0.2, ci_lo: 0.18, ci_hi: 0.22 })],
+      { outcome: 'phq2_positive', stat: 'proportion' },
+    ),
+  })
+  await renderAt('/?outcome=phq2_positive')
+  expect(await screen.findByText('Share of people · 2024')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'See both questions →' })).toHaveAttribute(
+    'href',
+    '/codebook/phq2_positive',
+  )
+  expect(screen.queryByText(/twelve/)).toBeNull()
+  const figure = screen.getByRole('figure')
+  expect(figure.querySelector('[data-toolbar]')).toBeNull()
+  expect(
+    within(figure.querySelector('[data-beside]') as HTMLElement).getByText('share'),
+  ).toBeInTheDocument()
+})
+
+test('the chart header: a heading — question, one line, the links beside the title — and a row with Show and the key (ADR-0029, ADR-0038)', async () => {
   mockFetch(staticTier)
   const router = await renderAt('/')
-  // The subtitle carries the state, in the controls' words.
-  await screen.findByText('Mean score, 0–10 · 2024 · all countries · highest first')
+  // The line says what is drawn and when; the whole state is announced.
+  await screen.findByText('Mean score, 0–10 · 2024')
+  expect(screen.getByRole('status').textContent).toContain(
+    'mean score, 0–10 · 2024 · all countries · highest first',
+  )
   const figure = screen.getByRole('figure')
   // The key: the mark and its interval, by name.
   expect(within(figure).getByText('mean')).toBeInTheDocument()
   expect(within(figure).getByText('95% CI')).toBeInTheDocument()
-  // The toolbar: the page's display control, then the two links.
+  // The toolbar: the page's display control and the key; the two links
+  // are beside the title.
   const toolbar = figure.querySelector('[data-toolbar]') as HTMLElement
+  const beside = figure.querySelector('[data-beside]') as HTMLElement
   expect(within(toolbar).getByRole('group', { name: 'Show' })).toBeInTheDocument()
-  expect(within(toolbar).getByRole('link', { name: 'How to read this chart' })).toHaveAttribute(
+  expect(within(toolbar).getByText('mean')).toBeInTheDocument()
+  expect(within(beside).getByRole('link', { name: 'How to read this chart' })).toHaveAttribute(
     'href',
     '/methods#how-to-read-the-charts',
   )
   // One "Download" (F17): closed, then CSV and PNG. The CSV is built
   // from the chart's own rows on every tier (G8), so both are buttons.
-  const download = within(toolbar).getByRole('button', { name: 'Download' })
+  const download = within(beside).getByRole('button', { name: 'Download' })
   expect(download).toHaveAttribute('aria-expanded', 'false')
   expect(
-    within(toolbar).getByRole('button', { name: 'Download CSV', hidden: true }),
+    within(beside).getByRole('button', { name: 'Download CSV', hidden: true }),
   ).not.toBeVisible()
   fireEvent.click(download)
   expect(download).toHaveAttribute('aria-expanded', 'true')
-  expect(within(toolbar).getByRole('button', { name: 'Download CSV' })).toBeVisible()
-  expect(within(toolbar).getByRole('button', { name: 'Download PNG' })).toBeVisible()
+  expect(within(beside).getByRole('button', { name: 'Download CSV' })).toBeVisible()
+  expect(within(beside).getByRole('button', { name: 'Download PNG' })).toBeVisible()
   fireEvent.keyDown(download, { key: 'Escape' })
   expect(download).toHaveAttribute('aria-expanded', 'false')
   expect(download).toHaveFocus()
-  // The tab order: the question bar, then the toolbar, then the chart.
+  // The tab order: the question bar, the heading, the toolbar, the chart.
   const order = [
     screen.getByRole('button', { name: /^Question: / }),
-    within(toolbar).getAllByRole('radio')[0] as HTMLElement,
     download,
+    within(toolbar).getAllByRole('radio')[0] as HTMLElement,
     within(figure).getByRole('group', { name: /by country/ }),
   ]
   for (let at = 1; at < order.length; at += 1) {

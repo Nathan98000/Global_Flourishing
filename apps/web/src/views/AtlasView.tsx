@@ -91,10 +91,6 @@ export function AtlasView() {
   // data) a median link shows the mean, and says why (F13) — no fault of
   // the link's. Still deciding (health pending) keeps the link's ask.
   const liveDown = health.isError || (health.isSuccess && health.data.data !== 'ok')
-  // The first check failed and its retry is pending (H6): Median's reason
-  // may be about to show, so its line is held from now — the chart drawn
-  // meanwhile never moves down for it.
-  const liveDoubtful = health.isPending && health.failureCount > 0
   const medianOffline = search.stat === 'quantile' && liveDown
   const defaultStat = (variable?.default_stat as Stat | undefined) ?? 'mean'
   const requested: Stat = medianOffline ? defaultStat : (search.stat ?? defaultStat)
@@ -273,7 +269,10 @@ export function AtlasView() {
     stat === 'proportion'
       ? levelLabel
         ? `share answering “${levelLabel}”`
-        : undefined
+        : // A screening flag has no answers to name: its share is of people.
+          detail && levels.length === 0
+          ? 'share of people'
+          : undefined
       : allAnswers
         ? 'share giving each answer'
         : stat === 'distribution'
@@ -282,8 +281,9 @@ export function AtlasView() {
           : variable
             ? scaleSubtitle(variable, stat, detail)
             : undefined
-  // The state, in the controls' words (ADR-0029): the year, the
-  // countries, the order.
+  // The whole state, in the controls' words (ADR-0029): the year, the
+  // countries, the order — the picture's subtitle, and what is announced
+  // when it changes.
   const ordered = stat !== 'distribution' || allAnswers
   const orderState =
     allAnswers && levelLabel ? `by “${levelLabel}”, ${orderPhrase(dir)}` : orderPhrase(dir)
@@ -291,9 +291,10 @@ export function AtlasView() {
   const countriesState = firstFourNeeded
     ? fourWord
     : countriesPhrase(search.countries.length, countryCount)
-  const subtitle = stateLine(subtitleBase, YEAR, countriesState, ordered && orderState)
-  // On a phone the summary line says the countries and the order (G3).
-  const narrowSubtitle = stateLine(subtitleBase, YEAR)
+  const fullSubtitle = stateLine(subtitleBase, YEAR, countriesState, ordered && orderState)
+  // On the page, only what is drawn (ADR-0038): the control above says the
+  // countries (a phone's summary line does), the value's label the order.
+  const subtitle = stateLine(subtitleBase, YEAR)
   // The distribution's four countries, said in the header (ADR-0024: no
   // line under the chart).
   const distributionHint =
@@ -375,9 +376,7 @@ export function AtlasView() {
           note={
             statOptions.some((option) => option.disabled)
               ? 'Median — needs the live data service.'
-              : liveDoubtful
-                ? '\u00a0'
-                : undefined
+              : undefined
           }
         />
       )}
@@ -396,6 +395,7 @@ export function AtlasView() {
       )}
     </>
   )
+  const hasControls = statOptions !== null || (isCategorical && levels.length > 0)
   // The phone's line: how the chart is drawn, in the controls' words.
   const showWord =
     stat === 'proportion'
@@ -547,7 +547,7 @@ export function AtlasView() {
               <p role="status" className="visually-hidden">
                 {updatedLine(
                   title,
-                  subtitle,
+                  fullSubtitle,
                   countOf(
                     allAnswers
                       ? countryOrder.length
@@ -561,7 +561,8 @@ export function AtlasView() {
               <ChartFigure
                 title={title}
                 subtitle={subtitle}
-                narrowSubtitle={narrowSubtitle}
+                pictureSubtitle={fullSubtitle}
+                heading
                 ariaLabel={
                   allAnswers
                     ? `${summarizeExtremes(
@@ -573,7 +574,7 @@ export function AtlasView() {
                       ? // The four countries drawn, in their order, with
                         // their served means (H1) — never "No estimates".
                         summarizeDistribution(
-                          `${title} (${subtitle}): the share of people giving each answer${variable.min !== null && variable.max !== null ? `, ${variable.min} to ${variable.max}` : ''}, one panel per country.`,
+                          `${title} (${fullSubtitle}): the share of people giving each answer${variable.min !== null && variable.max !== null ? `, ${variable.min} to ${variable.max}` : ''}, one panel per country.`,
                           drawnCountries.map((code) =>
                             groupValueLabel('country_code', code, meta.data.meta),
                           ),
@@ -584,17 +585,11 @@ export function AtlasView() {
                       : summarizeExtremes(
                           displayRows,
                           meta.data.meta,
-                          `${title}${subtitle ? ` (${subtitle})` : ''} by country.`,
+                          `${title} (${fullSubtitle}) by country.`,
                         )
                 }
-                intro={
-                  detail && (
-                    <div className={styles.wording}>
-                      <WordingPanel detail={detail} />
-                    </div>
-                  )
-                }
-                toolbar={narrow ? undefined : chartControls(true)}
+                intro={detail && <WordingPanel detail={detail} lead />}
+                toolbar={narrow || !hasControls ? undefined : chartControls(true)}
                 chartKey={chartKey}
                 hint={distributionHint}
                 sortHead={sortHead}

@@ -174,7 +174,9 @@ describe('the Atlas Distribution, no countries chosen (F9)', () => {
         'Showing the four with the highest mean — choose others with Countries.',
       ),
     ).toBeInTheDocument()
-    expect(within(figure).getByText(/· the four with the highest mean$/)).toBeInTheDocument()
+    // Said once in the header, and announced with the rest of the state.
+    expect(within(figure).getAllByText(/the four with the highest mean/)).toHaveLength(1)
+    expect(screen.getByRole('status').textContent).toMatch(/· the four with the highest mean/)
     // The four, in the value order: one panel each, Country 1 left out.
     const chart = within(figure).getByRole('img')
     const text = chart.textContent ?? ''

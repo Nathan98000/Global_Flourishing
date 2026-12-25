@@ -24,7 +24,7 @@
   font-family: var(--font-serif);
   font-size: var(--text-prose);
   line-height: 1.45;
-  max-width: 40rem;
+  max-width: 42rem;
   text-wrap: balance;
 }
 
